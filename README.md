@@ -1,19 +1,19 @@
 # Uthana MCP
 
-[![PyPI version](https://badge.fury.io/py/uthana-mcp.svg)](https://badge.fury.io/py/uthana-mcp) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/LICENSE)
+[![PyPI version](https://badge.fury.io/py/uthana-mcp.svg)](https://badge.fury.io/py/uthana-mcp) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE)
 
 [MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, trim, loop, and stitch motions, and export retargeted animation.
 
 Connect to the hosted server with your Uthana account, or run the open-source connector locally with an API key. Your AI client supplies the reasoning model; Uthana provides the animation tools.
 
-📖 [Set up Uthana MCP](https://uthana.com/mcp/setup) · [API documentation](https://uthana.com/docs/api) · [First animation](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/first-animation.md)
+📖 [Set up Uthana MCP](https://uthana.com/mcp/setup) · [API documentation](https://uthana.com/docs/api) · [First animation](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md)
 
 ## Status and versions
 
 - **Hosted (recommended):** `https://mcp.uthana.com/mcp` is Uthana's production MCP service. Sign in with your Uthana account; no installation or API key. Start at the [setup page](https://uthana.com/mcp/setup).
 - **Local:** this open-source connector is supported on Linux, macOS, and Windows for clients that run local servers, or when you want it to read files from your own disk. It uses an API key.
 - **Same platform, small differences:** both routes call the same Uthana service, account, and credits. The hosted server adds one tool, `get_artifact_download`, to refresh an expired download link; hosted tools take uploaded file handles instead of local paths and return download links instead of saving files.
-- **Versions:** PyPI publishes tagged releases, and the PyPI page shows the README of that release. The `main` branch can contain changes that are not released yet; see [release notes](https://github.com/Uthana/uthana-mcp/releases). Check a local install with `uv tool list` and upgrade it with `uv tool upgrade uthana-mcp`.
+- **Versions:** PyPI publishes tagged releases, and the PyPI page shows the README of that release. Repository documentation links point to `main`, which can contain changes that are not released yet; see [release notes](https://github.com/Uthana/uthana-mcp/releases). Check a local install with `uv tool list` and upgrade it with `uv tool upgrade uthana-mcp`.
 
 ## Hosted
 
@@ -27,7 +27,7 @@ Sign in with your Uthana account and approve the requested permissions. Hosted s
 
 See the [setup guide](https://uthana.com/mcp/setup) for Codex desktop/CLI, Claude desktop/web, Claude Code CLI, and Cursor setup, file uploads, downloads, and troubleshooting. The [technical reference](https://uthana.com/docs/api/capabilities/hosted-mcp) covers sign-in details, the client compatibility table, and recovery. Normal client approval prompts and Uthana pricing apply.
 
-Tar, Ava, and Manny (also called Manny Fingers) are available to every user, so you can start animating without uploading a character. See the [first-animation walkthrough](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/first-animation.md).
+Tar, Ava, and Manny (also called Manny Fingers) are available to every user, so you can start animating without uploading a character. See the [first-animation walkthrough](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md).
 
 ## Local installation
 
@@ -49,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 The installer checks for uv, installs it if needed, and installs the MCP with Python 3.12. No existing Python installation is required. It prints the server command for your host configuration. Create an API key in your [Uthana account settings](https://uthana.com) and paste its value into `UTHANA_API_KEY` below.
 
-See the [installation guide](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/installation.md) for manual installation, environment settings, and tool timeouts.
+See the [installation guide](https://github.com/Uthana/uthana-mcp/blob/main/docs/installation.md) for manual installation, environment settings, and tool timeouts.
 
 ## Connect locally
 
@@ -90,9 +90,9 @@ Claude Code (one command; `-s user` stores it for every project, or put the same
 claude mcp add uthana -s user -e UTHANA_API_KEY=your-api-key -e UTHANA_MCP_INPUT_DIR=/absolute/path/to/selected-inputs -- /absolute/path/to/uthana-mcp
 ```
 
-[Install and connect](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/installation.md) has Windows path examples and host timeout settings.
+[Install and connect](https://github.com/Uthana/uthana-mcp/blob/main/docs/installation.md) has Windows path examples and host timeout settings.
 
-Restart your host, then ask it to read Uthana’s workflow, check account access, and estimate a motion before generating it. Production generation spends your account’s credits. Continue with the [first-animation walkthrough](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/first-animation.md) for upload, generation, and export.
+Restart your host, then ask it to read Uthana’s workflow, check account access, and estimate a motion before generating it. Production generation spends your account’s credits. Continue with the [first-animation walkthrough](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md) for upload, generation, and export.
 
 ## Tools
 
@@ -186,21 +186,21 @@ Select source intervals and place the second motion one meter forward and half a
 
 Choose ranges that fit your source motions and leave the required transition context. Frame indices use each source’s native FPS; do not mix frames and seconds within one range. Inspect `resolved_steps` and review playback before accepting the result.
 
-Each example makes a separate mutation. Use a distinct request ID for different arguments; recover an uncertain request before retrying. See [stitching](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/stitching.md) for the full contract.
+Each example makes a separate mutation. Use a distinct request ID for different arguments; recover an uncertain request before retrying. See [stitching](https://github.com/Uthana/uthana-mcp/blob/main/docs/stitching.md) for the full contract.
 
 ## Documentation
 
-- [Workflow and recovery](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/src/uthana_mcp/WORKFLOW.md)
-- [API coverage and limits](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/api-coverage.md)
-- [Stitching steps and positioning](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/stitching.md)
+- [Workflow and recovery](https://github.com/Uthana/uthana-mcp/blob/main/src/uthana_mcp/WORKFLOW.md)
+- [API coverage and limits](https://github.com/Uthana/uthana-mcp/blob/main/docs/api-coverage.md)
+- [Stitching steps and positioning](https://github.com/Uthana/uthana-mcp/blob/main/docs/stitching.md)
 - [Hosted connection guide](https://uthana.com/docs/api/capabilities/hosted-mcp)
-- [Local installation and connection](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/installation.md)
-- [Hosted integration for operators](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/hosting.md)
-- [First animation and export](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/first-animation.md)
-- [Blender import, playback, and multiple clips](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/blender.md)
-- [What each operation costs](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/pricing.md)
-- [Operational checks](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/docs/operations.md)
-- [Contributing](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/CONTRIBUTING.md)
+- [Local installation and connection](https://github.com/Uthana/uthana-mcp/blob/main/docs/installation.md)
+- [Hosted integration for operators](https://github.com/Uthana/uthana-mcp/blob/main/docs/hosting.md)
+- [First animation and export](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md)
+- [Blender import, playback, and multiple clips](https://github.com/Uthana/uthana-mcp/blob/main/docs/blender.md)
+- [What each operation costs](https://github.com/Uthana/uthana-mcp/blob/main/docs/pricing.md)
+- [Operational checks](https://github.com/Uthana/uthana-mcp/blob/main/docs/operations.md)
+- [Contributing](https://github.com/Uthana/uthana-mcp/blob/main/CONTRIBUTING.md)
 
 - [Public API documentation](https://uthana.com/docs/api)
 
@@ -219,6 +219,6 @@ A confirmed `job_limit_exceeded` HTTP 429 response is reported as `category="rat
 
 ## License
 
-The MCP connector code is licensed under [Apache-2.0](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/LICENSE). The bundled Tar character is separately licensed under the [Tar Demo Asset License](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/examples/tar/LICENSE.md) for testing, evaluation, tutorials, and demos, including commercial evaluation. Tar is not licensed for production games, asset-pack redistribution, AI training, or publication of appearance changes. [Tar usage guide](https://github.com/Uthana/uthana-mcp/blob/v0.5.2/examples/tar/README.md).
+The MCP connector code is licensed under [Apache-2.0](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE). The bundled Tar character is separately licensed under the [Tar Demo Asset License](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/LICENSE.md) for testing, evaluation, tutorials, and demos, including commercial evaluation. Tar is not licensed for production games, asset-pack redistribution, AI training, or publication of appearance changes. [Tar usage guide](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/README.md).
 
 Locomotion directions are relative to the character: `travel_angle=0` moves forward, `90` left, `-90` right, and `180` backward.

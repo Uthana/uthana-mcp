@@ -238,3 +238,46 @@ async def test_rejected_retry_claim_remains_atomic(tmp_path):
         release.set()
     await task
     assert calls == [True]
+
+
+@pytest.mark.parametrize("definitive", [True, False])
+async def test_video_trim_receipt_uses_actionable_rejection_only_without_job(tmp_path, definitive):
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"source")
+    field = "create_video_to_motion"
+    payload = {
+        "data": None if definitive else {field: {"job": {"id": "job1"}}},
+        "errors": [
+            {
+                "type": "VideoLengthExceeded",
+                "path": [field],
+                "message": "PRIVATE",
+                "details": {
+                    "duration_seconds": 70,
+                    "source_fps": 60,
+                    "processing_fps": 30,
+                    "max_seconds": 63.4,
+                    "max_frames": 1902,
+                },
+            },
+        ],
+    }
+
+    def handler(request):
+        if b"upload_limits" in request.content:
+            return httpx.Response(200, json={"data": {"org": {"upload_limits": []}}})
+        assert b'"duration_seconds":70' in request.content.replace(b" ", b"")
+        return httpx.Response(200, json=payload)
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(handler))
+    try:
+        ops = Operations(api, tmp_path, input_directory=tmp_path)
+        with pytest.raises(APIError if definitive else RuntimeError) as error:
+            await ops.video("r", str(source), "Clip", trim={"start_seconds": 0, "duration_seconds": 70})
+        assert ops.recover_request("r")["state"] == ("rejected" if definitive else "unknown")
+        assert "PRIVATE" not in str(error.value)
+        if definitive:
+            assert "63.400 seconds" in str(error.value)
+            assert "new request ID" in str(error.value)
+    finally:
+        await api.close()

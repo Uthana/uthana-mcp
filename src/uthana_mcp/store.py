@@ -228,8 +228,13 @@ class Store:
             if isinstance(exc, asyncio.CancelledError):
                 raise
             if state == "rejected":
+                guidance = (
+                    "Use a new request ID when changing the clip range."
+                    if error.category in {"video_length", "video_trim"}
+                    else "Correct the cause, then explicitly retry the same request ID and arguments."
+                )
                 raise APIError(
-                    f"{error} Correct the cause, then explicitly retry the same request ID and arguments.",
+                    f"{error} {guidance}",
                     category=error.category,
                     outcome="rejected",
                     http_status=error.http_status,

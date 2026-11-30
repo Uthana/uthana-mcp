@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ImageContent, TextContent, ToolAnnotations
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from uthana.types import AssetOrder, AssetSource
 
 from .api import UthanaAPI
@@ -24,6 +24,49 @@ from .errors import APIError
 from .operations import Operations
 from .stitching import MotionStep
 from .validation import TAR, Ttm3Model
+
+
+class VideoTrimInput(BaseModel):
+    """Source video range. Provide one start and one end or length in the same unit."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    start_seconds: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False, description="Start time in seconds, inclusive."
+    )
+    end_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False, description="End time in seconds, exclusive."
+    )
+    duration_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False, description="Clip length in seconds."
+    )
+    start_frame: int | None = Field(
+        default=None, ge=0, strict=True, description="Zero-based source frame at the start, inclusive."
+    )
+    end_frame: int | None = Field(
+        default=None, gt=0, strict=True, description="Zero-based source frame at the end, exclusive."
+    )
+    frame_count: int | None = Field(default=None, gt=0, strict=True, description="Number of source frames in the clip.")
+
+    @model_validator(mode="after")
+    def check_range(self):
+        selected = set(self.model_dump(exclude_none=True))
+        if selected not in (
+            {"start_seconds", "end_seconds"},
+            {"start_seconds", "duration_seconds"},
+            {"start_frame", "end_frame"},
+            {"start_frame", "frame_count"},
+        ):
+            raise ValueError("Provide a start and an end or length in the same unit")
+        if (
+            self.end_seconds is not None
+            and self.start_seconds >= self.end_seconds
+            or self.end_frame is not None
+            and self.start_frame >= self.end_frame
+        ):
+            raise ValueError("The end must follow the start")
+        return self
+
 
 Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
@@ -491,13 +534,21 @@ def create_server(
             Literal["video-to-motion-2.0", "video-to-motion-2.1", "video-to-motion-3.0"],
             Field(description="Model identifier from the listed enum. Defaults to video-to-motion-3.0."),
         ] = "video-to-motion-3.0",
+        trim: Annotated[
+            VideoTrimInput | None,
+            Field(
+                description="Choose a clip in seconds or zero-based source frames. The start is inclusive and the end is exclusive."
+            ),
+        ] = None,
     ) -> dict[str, Any]:
-        """Upload a selected local MP4/MOV/WebM and submit video-to-motion (V2M). Returns a job ID to poll.
+        """Upload a selected local MP4/MOV/AVI and submit video-to-motion (V2M). Returns a job ID to poll.
 
         Maximum file size: 200 MiB. Organizations without an active payment method or agreement are limited to 50 MiB.
         Check get_usage.video_upload_max_bytes first.
         """
-        return await ops().video(request_id, file_path, name, model)
+        if trim is None:
+            return await ops().video(request_id, file_path, name, model)
+        return await ops().video(request_id, file_path, name, model, trim=trim.model_dump(exclude_none=True))
 
     @tool(annotations=WRITE)
     async def upload_character(

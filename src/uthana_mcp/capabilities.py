@@ -110,7 +110,7 @@ OPERATIONS = [
         status="available",
         tools=["generate_motion_from_video", "get_job"],
         limits=[
-            "MP4, MOV or WebM",
+            "MP4, MOV or AVI",
             "Up to 200 MiB; 50 MiB without an active payment method or agreement",
             "Check get_usage.video_upload_max_bytes",
         ],

@@ -327,7 +327,10 @@ def test_http_upload_generation_preview_edit_and_export_workflows(tmp_path):
         )
         call("upload_character", {"request_id": "upload", "input_file": character, "name": "Pilot"})
         call("create_character_from_image", {"request_id": "image", "input_file": image, "name": "Pilot"})
-        call("generate_motion_from_video", {"request_id": "video", "input_file": video, "name": "Video"})
+        trim = {"start_frame": 12, "frame_count": 90}
+        call("generate_motion_from_video", {"request_id": "video", "input_file": video, "name": "Video", "trim": trim})
+        provider_args = next(args for name, args in apis["user1"].calls if name == "video")
+        assert provider_args["trim"] == trim
         call("generate_motion", {"request_id": "v3", "prompt": "walk"})
         call("generate_motion_v2", {"request_id": "v2", "prompt": "walk"})
         call("generate_locomotion", {"request_id": "locomotion"})
