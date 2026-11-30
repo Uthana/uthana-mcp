@@ -29,7 +29,9 @@ MIN_FREE_DISK_BYTES = 2 * 1024 * 1024 * 1024
 ATTACHMENT_TIMEOUT_SECONDS = 30
 ATTACHMENT_TOTAL_TIMEOUT_SECONDS = 60
 ATTACHMENT_CHUNK_BYTES = 64 * 1024
-UPLOAD_EXTENSIONS = frozenset({".mp4", ".mov", ".webm", ".fbx", ".glb", ".gltf", ".png", ".jpg", ".jpeg", ".webp"})
+UPLOAD_EXTENSIONS = frozenset(
+    {".mp4", ".mov", ".avi", ".webm", ".fbx", ".glb", ".gltf", ".png", ".jpg", ".jpeg", ".webp"}
+)
 ATTACHMENT_HOSTS = ("oaiusercontent.com", "usercontent.openai.com")
 FILE_ID = re.compile(r"^[a-f0-9]{32}$")
 
@@ -144,6 +146,8 @@ class Files:
             raise ValueError("Upload a supported binary or ASCII FBX file")
         elif suffix in {".mp4", ".mov"} and not any(atom in data[:64] for atom in (b"ftyp", b"moov", b"mdat")):
             raise ValueError("Upload a supported MP4 or MOV file")
+        elif suffix == ".avi" and not (data.startswith(b"RIFF") and data[8:12] == b"AVI "):
+            raise ValueError("Upload a valid AVI file")
         elif suffix == ".webm" and not data.startswith(b"\x1aE\xdf\xa3"):
             raise ValueError("Upload a valid WebM file")
 

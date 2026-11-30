@@ -35,6 +35,8 @@ class APIError(RuntimeError):
 
 
 REJECTIONS = {
+    "VideoTrimValidationError": ("video_trim", "Choose a nonempty clip range within the source video."),
+    "VideoPreparationBusy": ("rate_limit", "Video preparation is busy. Try again shortly."),
     "JobLimitExceeded": (
         "rate_limit",
         "Uthana rejected this generation because its job limit is reached. Wait for existing jobs to complete before submitting again.",
@@ -77,6 +79,27 @@ def graphql_error(result, mutation_field=None, *, read_only=False, resource=None
         and bool(errors)
         and all(isinstance(error, dict) and error.get("type") in REJECTIONS for error in errors)
     )
+    if (
+        mutation_field == "create_video_to_motion"
+        and result.get("data") in (None, {}, {mutation_field: None})
+        and isinstance(errors, list)
+        and len(errors) == 1
+        and isinstance(errors[0], dict)
+        and errors[0].get("type") == "VideoLengthExceeded"
+        and errors[0].get("path") == [mutation_field]
+    ):
+        details = errors[0].get("details")
+        if isinstance(details, dict):
+            values = [details.get(key) for key in ("duration_seconds", "source_fps", "max_seconds", "processing_fps")]
+            if all(type(value) in (int, float) and 0 < value < 1e9 for value in values):
+                duration, source_fps, maximum, processing_fps = values
+                return APIError(
+                    f"The selected clip is {duration:.3f} seconds at {source_fps:.3f} FPS. "
+                    f"Choose a clip up to {maximum:.3f} seconds at {processing_fps:.3f} processing FPS "
+                    "or shorten the source video.",
+                    category="video_length",
+                    outcome="rejected",
+                )
     categories = {REJECTIONS[error["type"]][0] for error in errors} if recognized else set()
     category = next(iter(categories)) if len(categories) == 1 else "graphql_error"
     if read_only:

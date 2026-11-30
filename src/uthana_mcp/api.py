@@ -320,7 +320,7 @@ class UthanaAPI:
                 raise APIError("Invalid video upload limit", outcome="not_applicable")
         return None
 
-    async def video(self, filename, content, name, model):
+    async def video(self, filename, content, name, model, *, trim=None):
         try:
             limit = await self.video_upload_limit()
         except asyncio.CancelledError:
@@ -341,15 +341,35 @@ class UthanaAPI:
                 "Choose a smaller video. Organizations without an active payment method or agreement are limited to 50 MiB.",
                 outcome="rejected",
             )
-        job = await self._call(
-            self.client.vtm.create_from_bytes,
-            filename,
-            content,
-            motion_name=name,
-            model=model,
-            max_bytes=200 * 1024 * 1024,
-            mutation_field="create_video_to_motion",
-        )
+        if len(content) > 200 * 1024 * 1024:
+            raise APIError("Video upload exceeds 200 MiB. Choose a smaller video.", outcome="rejected")
+        field = "create_video_to_motion"
+        if trim is None:
+            job = await self._call(
+                self.client.vtm.create_from_bytes,
+                filename,
+                content,
+                motion_name=name,
+                model=model,
+                max_bytes=200 * 1024 * 1024,
+                mutation_field=field,
+            )
+        else:
+            # The SDK version in the lock supports multipart GraphQL uploads.
+            job = await self._call(
+                self.client._graphql,
+                """
+                mutation CreateTrimmedVideo($file: Upload!, $name: String!, $model: String, $trim: VideoTrimInput!) {
+                    create_video_to_motion(file: $file, motion_name: $name, model: $model, trim: $trim) {
+                        job { id status }
+                    }
+                }
+                """,
+                {"file": None, "name": name, "model": model, "trim": trim},
+                upload=(filename, content),
+                path=f"{field}.job",
+                mutation_field=field,
+            )
         return {"job_id": identifier(job["id"]), "provider_status": job.get("status"), "model": model}
 
     async def upload_character(

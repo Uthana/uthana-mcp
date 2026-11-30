@@ -177,8 +177,11 @@ class FakeAPI:
         self.motions["looped1"] = native("looped1")
         return {"motion_id": "looped1", "character_id": args["character_id"]}
 
-    async def video(self, filename, content, name, model):
-        self.calls.append(("video", {"filename": filename, "content": content, "name": name, "model": model}))
+    async def video(self, filename, content, name, model, *, trim=None):
+        args = {"filename": filename, "content": content, "name": name, "model": model}
+        if trim is not None:
+            args["trim"] = trim
+        self.calls.append(("video", args))
         return {"job_id": "videojob1"}
 
     async def save(self, gltf, name, source_motion_id, character_id):
