@@ -6,7 +6,6 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-VERSION = PYPROJECT["project"]["version"]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 REPO_BLOB = re.compile(r"^https://github\.com/Uthana/uthana-mcp/blob/([^/]+)/(.+)$")
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -21,7 +20,7 @@ def _check_repo_link(url: str) -> None:
     if not match:
         return
     ref, path = match.groups()
-    assert ref == f"v{VERSION}", f"{url} should point at the release tag v{VERSION}"
+    assert ref == "main", f"{url} should point at the main branch"
     assert (ROOT / path.split("#", 1)[0]).exists(), f"{url} names a file that is not in the repository"
 
 
@@ -30,12 +29,12 @@ def test_readme_links_are_absolute() -> None:
     assert relative == [], f"Relative links break on PyPI: {relative}"
 
 
-def test_readme_repository_links_match_release() -> None:
+def test_readme_repository_links_point_to_main() -> None:
     for link in _readme_links():
         _check_repo_link(link)
 
 
-def test_project_urls_are_absolute_and_match_release() -> None:
+def test_project_urls_are_absolute_and_point_to_main() -> None:
     urls = PYPROJECT["project"]["urls"]
     assert urls["Documentation"] == "https://uthana.com/mcp/setup"
     for url in urls.values():
