@@ -57,9 +57,18 @@ These inference times are approximate expectations, not guarantees, generated mo
 
 Text generation defaults to Tar. V2 defaults to four seconds and accepts 4-10 seconds in 0.4-second increments. V3 uses the model-specific defaults and backend duration normalization described above. Both accept at most 1000 prompt characters. Explain effective duration adjustments; never silently substitute a different motion or model.
 
-If a V2M video is too long, ask the requester which part they want to keep, or ask them to trim the video and upload the shorter file. If you have a tool that can edit the file, you can offer to help. Get the requester's approval before editing it, and keep the original.
+V2M accepts up to **1,902 processing frames** per clip. The maximum duration in seconds depends on the processing frame rate.
 
-Once the requester has chosen a range, pass it as the optional `trim` argument for the selected local file, hosted upload, or attachment. Use `start_seconds` with `end_seconds` or `duration_seconds`, or `start_frame` with `end_frame` or `frame_count`. Source frames start at zero, and the end is excluded. The server limits clips to 1,902 processing frames. Use the selected duration for the cost estimate. If the server rejects the length, ask the requester to select a shorter range or provide a shorter file. Use a new request ID for the revised submission.
+If a video is too long, ask the requester which part they want to keep, or ask them to trim it and upload the shorter file. If you have a tool that can edit the file, you can offer to help. Get the requester's approval before editing it, and keep the original.
+
+Once the requester has chosen a range, pass it as the optional `trim` argument for the selected local file, hosted upload, or attachment. Pick exactly one of these pairs.
+
+- Seconds from start to end with `start_seconds` and `end_seconds`
+- Seconds from start for a duration with `start_seconds` and `duration_seconds`
+- Source frames from start to end with `start_frame` and `end_frame`
+- Source frames from start for a count with `start_frame` and `frame_count`
+
+Source frames start at zero. The start is included and the end is excluded. Use the selected duration for the cost estimate. If the server rejects the length, ask the requester to choose a shorter range or provide a shorter file. Use a new request ID for the revised submission.
 
 V3 and video-to-motion (V2M) return job IDs; poll `get_job` about every 15 seconds. A finished job without a motion ID remains unresolved. V2 and locomotion return motion IDs directly. Locomotion duration follows strides and contacts rather than a requested number of seconds. Its speed is measured on the standard-height UE5 reference mannequin (Manny); taller or shorter characters scale accordingly.
 
