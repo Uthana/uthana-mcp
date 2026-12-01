@@ -205,6 +205,14 @@ async def test_completed_upload_retains_warning_without_network_after_restart(tm
 
     def respond(request):
         calls.append(request)
+        if request.headers["content-type"] == "application/json":
+            assert json.loads(request.content)["query"] == "query { org { upload_limits } }"
+            return httpx.Response(
+                200,
+                json={
+                    "data": {"org": {"upload_limits": [{"category": "character_mesh", "max_bytes": 50 * 1024 * 1024}]}}
+                },
+            )
         return httpx.Response(
             200,
             json={"data": {"create_character": {"character": {"id": "character1"}, "message": warning}}},
@@ -218,13 +226,14 @@ async def test_completed_upload_retains_warning_without_network_after_restart(tm
     try:
         ops = Operations(api, tmp_path / "state", inputs)
         original = await ops.upload_character("upload", str(selected), "Rig")
+        assert len(calls) == 2
         restarted = Operations(api, tmp_path / "state", inputs)
         replay = await restarted.upload_character("upload", str(selected), "Rig")
         recovered = restarted.recover_request("upload")
         assert original["compatibility_warning"] == warning
         assert replay["compatibility_warning"] == warning and replay["replayed"]
         assert recovered["result"]["compatibility_warning"] == warning
-        assert len(calls) == 1
+        assert len(calls) == 2
     finally:
         await api.close()
 

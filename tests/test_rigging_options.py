@@ -113,16 +113,27 @@ def test_rerig_billing_policy():
     assert plain["cost_status"] == "free_by_policy" and plain["model"] is None
 
 
-async def test_character_upload_rejects_files_over_30_mib(tmp_path):
+@pytest.mark.parametrize("limit_mib", [30, 50])
+async def test_character_upload_obeys_current_org_limit(tmp_path, limit_mib):
+    class OrganizationAPI(FakeAPI):
+        async def upload_limit(self, category: str) -> int | None:
+            assert category == "character_mesh"
+            return limit_mib * 1024 * 1024
+
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     selected = inputs / "big.glb"
-    selected.write_bytes(b"\0" * (30 * 1024 * 1024 + 1))
-    api = FakeAPI()
+    with selected.open("wb") as file:
+        file.truncate(30 * 1024 * 1024 + 1)
+    api = OrganizationAPI()
     ops = Operations(api, tmp_path / "state", inputs)
-    with pytest.raises(ValueError, match="30 MiB"):
-        await ops.upload_character("upload-too-big", str(selected), "Rig")
-    assert not any(name == "upload_character" for name, _ in api.calls)
+    if limit_mib == 30:
+        with pytest.raises(ValueError, match="30 MiB"):
+            await ops.upload_character("upload", str(selected), "Rig")
+        assert not api.calls
+    else:
+        await ops.upload_character("upload", str(selected), "Rig")
+        assert any(name == "upload_character" for name, _ in api.calls)
 
 
 async def test_image_character_include_fingers_choice(tmp_path):

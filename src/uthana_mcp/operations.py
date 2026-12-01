@@ -38,6 +38,7 @@ from .validation import (
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+MAX_IMAGE_FALLBACK_BYTES = 16 * 1024 * 1024
 ROBOTS = frozenset({"unitree_g1"})
 ROBOT_EXPORT_FPS = frozenset({24, 30, 60})
 
@@ -395,6 +396,14 @@ class Operations:
             request_id, "video", args, lambda: self.api.video(filename, data, name, model, **options)
         )
 
+    async def _character_upload_limit(self, category: str, *, fallback: int) -> int:
+        try:
+            limit = await self.api.upload_limit(category)
+        except APIError:
+            # The upload endpoint remains authoritative when metadata is unavailable.
+            limit = None
+        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else fallback
+
     async def upload_character(
         self,
         request_id,
@@ -413,7 +422,10 @@ class Operations:
             raise ValueError("auto_rig, front_facing, and include_fingers must be booleans")
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
-        filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, 30 * 1024 * 1024)
+        limit = MAX_UPLOAD_BYTES
+        if self.store.completed(request_id, "upload_character") is None:
+            limit = await self._character_upload_limit("character_mesh", fallback=MAX_UPLOAD_BYTES)
+        filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, limit)
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
         # Omit new default options from the fingerprint so pre-expansion receipts still replay.
@@ -445,7 +457,12 @@ class Operations:
         text(name)
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
-        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, 16 * 1024 * 1024)
+        limit = MAX_UPLOAD_BYTES
+        if self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
+            request_id
+        ).get("progress"):
+            limit = await self._character_upload_limit("character_image", fallback=MAX_IMAGE_FALLBACK_BYTES)
+        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, limit)
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
