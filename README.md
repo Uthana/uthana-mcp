@@ -227,4 +227,4 @@ Locomotion directions are relative to the character: `travel_angle=0` moves forw
 
 Call `generate_pose_from_image` with a unique `request_id`, a name, and a selected local `file_path` (hosted connections use an owned `input_file` handle). Supply `character_id` to pick the download target. Poll `get_job` for the saved motion ID. A successful pose costs $0.025. Use `estimate_model_cost` with `image-to-pose-1.0` and quantity 1.
 
-PNG, JPEG and WebP stills up to 20 MiB and 20 megapixels are supported. The largest tracked person is selected. No detectable person fails the job. Occlusion and camera depth can affect accuracy. Warm local processing measured about 8 seconds per image. Queue, persistence and download time vary.
+PNG, JPEG and WebP stills up to 20 MiB and 20 megapixels are supported. The largest tracked person is selected. No detectable person fails the job. Occlusion and camera depth can affect accuracy. The body model estimates the hands. In two warm local runs with CPU person detection, generating and saving the pose took 34 and 37 seconds. Upload, queue wait and character download add to that time.
