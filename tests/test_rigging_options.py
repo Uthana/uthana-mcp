@@ -5,9 +5,11 @@ import json
 import httpx
 import pytest
 from fakes import FakeAPI
+from PIL import Image
 
 from uthana_mcp.api import UthanaAPI
 from uthana_mcp.billing import receipt_billing
+from uthana_mcp.errors import APIError
 from uthana_mcp.operations import Operations
 
 
@@ -137,8 +139,6 @@ async def test_character_upload_obeys_current_org_limit(tmp_path, limit_mib):
 
 
 async def test_image_character_include_fingers_choice(tmp_path):
-    from PIL import Image
-
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     selected = inputs / "ref.png"
@@ -170,3 +170,30 @@ async def test_schema_documents_every_rigging_option():
     image = tools["create_character_from_image"].inputSchema["properties"]
     assert image["include_fingers"].get("description")
     assert image["include_fingers"].get("default") is True
+
+
+async def test_character_image_can_reach_api_when_upload_policy_is_unavailable(tmp_path):
+    source = tmp_path / "reference.png"
+    Image.new("RGB", (8, 8)).save(source)
+    with source.open("r+b") as image_file:
+        image_file.truncate(16 * 1024 * 1024 + 1)
+
+    class UnavailablePolicyAPI(FakeAPI):
+        async def upload_limit(self, category: str) -> int | None:
+            assert category == "character_image"
+            raise APIError("Policy lookup unavailable")
+
+    api = UnavailablePolicyAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    result = await ops.create_character_from_image("upload-reference", str(source), "Rig")
+    assert result["character_id"] == "imagechar1"
+
+
+def test_upload_precheck_reports_the_exact_fractional_mib_limit(tmp_path):
+    source = tmp_path / "character.glb"
+    limit = 3 * 1024 * 1024 // 2
+    with source.open("wb") as file:
+        file.truncate(limit + 1)
+    ops = Operations(FakeAPI(), tmp_path / "state", tmp_path)
+    with pytest.raises(ValueError, match="1,572,864 bytes"):
+        ops.read_input(str(source), {".glb"}, limit)

@@ -38,7 +38,6 @@ from .validation import (
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
-MAX_IMAGE_FALLBACK_BYTES = 16 * 1024 * 1024
 ROBOTS = frozenset({"unitree_g1"})
 ROBOT_EXPORT_FPS = frozenset({24, 30, 60})
 
@@ -361,6 +360,8 @@ class Operations:
     def read_input(self, filename, extensions, max_bytes=MAX_UPLOAD_BYTES):
         if self.input_directory is None:
             raise ValueError("Configure UTHANA_MCP_INPUT_DIR to enable local-file uploads")
+        mib = 1024 * 1024
+        limit_label = f"{max_bytes // mib} MiB" if max_bytes % mib == 0 else f"{max_bytes:,} bytes"
         try:
             path = Path(filename).expanduser().resolve(strict=True)
             if not path.is_relative_to(self.input_directory):
@@ -374,10 +375,10 @@ class Operations:
             with os.fdopen(fd, "rb") as f:
                 info = os.fstat(f.fileno())
                 if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
-                    raise ValueError(f"Upload must be a regular file no larger than {max_bytes // (1024 * 1024)} MiB")
+                    raise ValueError(f"Upload must be a regular file no larger than {limit_label}")
                 data = f.read(max_bytes + 1)
             if not data or len(data) > max_bytes:
-                raise ValueError(f"Upload must contain 1 byte to {max_bytes // (1024 * 1024)} MiB")
+                raise ValueError(f"Upload must contain 1 byte to {limit_label}")
         except (OSError, RuntimeError):
             raise ValueError(
                 "file_path must name a readable regular file inside UTHANA_MCP_INPUT_DIR on the MCP server"
@@ -396,13 +397,13 @@ class Operations:
             request_id, "video", args, lambda: self.api.video(filename, data, name, model, **options)
         )
 
-    async def _character_upload_limit(self, category: str, *, fallback: int) -> int:
+    async def _character_upload_limit(self, category: str) -> int:
         try:
             limit = await self.api.upload_limit(category)
         except APIError:
             # The upload endpoint remains authoritative when metadata is unavailable.
             limit = None
-        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else fallback
+        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else MAX_UPLOAD_BYTES
 
     async def upload_character(
         self,
@@ -424,7 +425,7 @@ class Operations:
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
         limit = MAX_UPLOAD_BYTES
         if self.store.completed(request_id, "upload_character") is None:
-            limit = await self._character_upload_limit("character_mesh", fallback=MAX_UPLOAD_BYTES)
+            limit = await self._character_upload_limit("character_mesh")
         filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, limit)
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
@@ -461,7 +462,7 @@ class Operations:
         if self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
             request_id
         ).get("progress"):
-            limit = await self._character_upload_limit("character_image", fallback=MAX_IMAGE_FALLBACK_BYTES)
+            limit = await self._character_upload_limit("character_image")
         filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, limit)
         try:
             with warnings.catch_warnings():
