@@ -203,3 +203,22 @@ def test_upload_precheck_reports_the_exact_fractional_mib_limit(tmp_path):
     ops = Operations(FakeAPI(), tmp_path / "state", tmp_path)
     with pytest.raises(ValueError, match="1,572,864 bytes"):
         ops.read_input(str(source), {".glb"}, limit)
+
+
+async def test_cancelling_as_policy_lookup_completes_does_not_claim_upload(tmp_path):
+    source = tmp_path / "character.glb"
+    source.write_bytes(b"glTF")
+
+    class CancellingPolicyAPI(FakeAPI):
+        async def upload_limit(self, category: str) -> int | None:
+            asyncio.get_running_loop().call_soon(upload.cancel)
+            await asyncio.sleep(0)
+            return 50 * 1024 * 1024
+
+    api = CancellingPolicyAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    upload = asyncio.create_task(ops.upload_character("cancelled-upload", str(source), "Rig", auto_rig=True))
+    with pytest.raises(asyncio.CancelledError):
+        await upload
+    assert not api.calls
+    assert ops.recover_request("cancelled-upload")["state"] == "not_found"

@@ -401,8 +401,9 @@ class Operations:
 
     async def _character_upload_limit(self, category: str) -> int:
         try:
-            limit = await asyncio.wait_for(self.api.upload_limit(category), timeout=UPLOAD_POLICY_TIMEOUT_SECONDS)
-        except (APIError, asyncio.TimeoutError):
+            async with asyncio.timeout(UPLOAD_POLICY_TIMEOUT_SECONDS):
+                limit = await self.api.upload_limit(category)
+        except (APIError, TimeoutError):
             # The upload endpoint remains authoritative when metadata is unavailable.
             limit = None
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else MAX_UPLOAD_BYTES
