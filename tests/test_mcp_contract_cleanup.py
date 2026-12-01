@@ -104,7 +104,9 @@ async def test_discovered_v3_schema_and_local_execution_match_backend_contract(t
     assert "untrusted backend data" in tools["upload_character"].description
 
 
-async def test_character_upload_alone_uses_360_second_timeout_and_requests_warning():
+async def test_character_upload_alone_uses_360_second_timeout_and_requests_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen = []
     warning = "Non-XYZ FBX pre-rotations may make downloaded motion incorrect."
 
@@ -134,6 +136,13 @@ async def test_character_upload_alone_uses_360_second_timeout_and_requests_warni
         return httpx.Response(200, json={"data": {"characters_paged": {"items": [], "next_cursor": None}}})
 
     api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    create_from_bytes = api.client.characters.create_from_bytes
+
+    async def check_upload_bound(filename: str, content: bytes, **kwargs: Any) -> Any:
+        assert kwargs["max_bytes"] == len(content)
+        return await create_from_bytes(filename, content, **kwargs)
+
+    monkeypatch.setattr(api.client.characters, "create_from_bytes", check_upload_bound)
     try:
         await api.characters()
         result = await api.upload_character("rig.fbx", b"offline fixture", "Rig", False)

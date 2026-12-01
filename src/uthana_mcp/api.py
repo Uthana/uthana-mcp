@@ -388,6 +388,7 @@ class UthanaAPI:
             front_facing=front_facing,
             include_fingers=include_fingers,
             rerig_target=rerig_target,
+            max_bytes=len(content),
             timeout=httpx.Timeout(360, connect=15),
             mutation_field="create_character",
         )
