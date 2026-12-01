@@ -99,8 +99,8 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | Tool | What it does |
 | --- | --- |
 | `generate_motion` | Text-to-Motion 3.0, 3.0 Lite or 3.0 Mini via `model`. Returns a job ID |
-| `generate_motion_v2` | Text-to-motion V2. Returns a motion ID |
-| `generate_locomotion` | Walk or run cycles from style, strides, speed, and direction |
+| `generate_motion_v2` | Text-to-motion V2: fast placeholders and previz. Returns a motion ID |
+| `generate_locomotion` | Walk and run cycles for games and NPCs: about 110 styles, speed, strides, and direction. Preferred over text-to-motion for any gait cycle |
 | `list_locomotion_styles` | Available locomotion styles |
 | `estimate_model_cost` | USD estimate from current model rates |
 | `get_job` | Generation job state and available motion ID |
@@ -111,7 +111,7 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | `get_preview` | APNG or WebM preview |
 | `get_preview_frame` | One APNG frame with index and available timing |
 | `generate_motion_from_video` | Video-to-motion (V2M) job; 3.0 by default, 2.0 or 2.1 on request |
-| `upload_character` | FBX/GLB upload, with optional auto-rig and rerig options |
+| `upload_character` | FBX/GLB upload and auto-rigging (`auto_rig=true` rigs an unrigged mesh), with rerig options |
 | `create_character_from_image` | PNG/JPEG to a rigged character |
 | `preview_character_from_prompt` | Preview images for a character description |
 | `create_character_from_prompt` | Rig the preview you chose |
