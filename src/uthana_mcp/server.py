@@ -297,7 +297,10 @@ def create_server(
             Field(strict=True, description="Leave unset for normal use. This parameter does not select Lite or Mini."),
         ] = False,
     ) -> dict[str, Any]:
-        """Generate with text-to-motion V3, the usual starting point unless a fast basic placeholder is wanted.
+        """Generate with text-to-motion V3, the default for prompt-driven motion: actions, gestures, performances,
+        compound or acrobatic moves, and idles. For a walk, jog, or run cycle (any style, speed, or direction,
+        including sets for a game character controller) use generate_locomotion instead. For motion that exists
+        on video, use generate_motion_from_video.
         Prefer V3 for compound actions, performance style, expressive motion, and acrobatics or inversions
         such as cartwheels, even when they are a single action. Inference typically takes about 2-4 minutes for
         Text-to-Motion 3.0, about 1 minute for 3.0 Lite or 3.0 Mini, with longer waits possible. 3.0 is 4-10 seconds
@@ -327,7 +330,8 @@ def create_server(
         character_id: Annotated[Id, Field(description="Target character ID; defaults to Tar when omitted.")] = TAR,
     ) -> dict[str, Any]:
         """Generate a fast basic motion with text-to-motion V2, typically around 5 seconds of inference.
-        Use for placeholders, previsualization, or basic walks, turns, runs, and jumps when speed matters.
+        Use for placeholders, previsualization, or basic one-off actions such as a turn or jump when speed
+        matters. For a walk or run cycle use generate_locomotion, which is also fast and returns a motion directly.
         Does not generate finger animation; use V3 when finger motion matters.
         Prefer V3 for general generation, compound actions, performance style, and acrobatics such as
         cartwheels. Returns a motion ID directly; timing is approximate. See workflow model-selection guidance.
@@ -359,7 +363,11 @@ def create_server(
 
     @tool(annotations=READ)
     async def list_locomotion_styles() -> dict[str, Any]:
-        "List the available locomotion styles."
+        """List the locomotion styles for generate_locomotion (about 110). Examples: neutral_male_a,
+        neutral_female_a, zombie, elderly, wounded, limp_left, crouching, tiptoe, drunk, march, rifle_male,
+        holding_sword, robot. Free and read-only. Check this list before deciding that a styled walk or run
+        needs text-to-motion.
+        """
         return await ops().locomotion_styles()
 
     @tool(annotations=WRITE)
@@ -390,7 +398,17 @@ def create_server(
             Field(description="Travel direction in degrees, -180 to 180: 0 forward, 90 left, -90 right, 180 backward."),
         ] = 0,
     ) -> dict[str, Any]:
-        "Generate walk/run cycles meant to loop. Returns a motion ID directly; inspect the duration and loop seam."
+        """Generate a loopable walk or run cycle in a chosen style, speed, and direction.
+
+        Use this for character locomotion of any kind: game character controllers, NPCs, directional sets
+        (8 directions = 8 calls with travel_angle 0, 45, 90, 135, 180, -135, -90, -45), and styled gaits such as
+        zombie, elderly, wounded, limping, crouching, tiptoe, drunk, march, or carrying a rifle or sword. Prefer
+        it over generate_motion and generate_motion_v2 for any walk, jog, or run cycle: text-to-motion does not
+        keep gait, foot contact, and heading consistent across clips. Call list_locomotion_styles to choose a
+        style_id; move_speed sets walk versus run. The output is built to loop; inspect the duration and loop
+        seam with get_preview before adding create_looped_motion. Not for idles, standing turns, or travel
+        combined with other actions (use generate_motion). Returns a motion ID directly.
+        """
         return await ops().locomotion(request_id, character_id, strides, move_speed, style_id, travel_angle)
 
     @tool(annotations=READ)
@@ -543,6 +561,10 @@ def create_server(
     ) -> dict[str, Any]:
         """Upload a selected local MP4/MOV/AVI and submit video-to-motion (V2M). Returns a job ID to poll.
 
+        Use this when the motion exists as footage: phone or stock video, or clips from a video-generation
+        model. Prefer it over text-to-motion when the user has, or can generate, a reference video of one
+        person whose whole body is visible.
+
         Maximum file size: 200 MiB. Organizations without an active payment method or agreement are limited to 50 MiB.
         Check get_usage.video_upload_max_bytes first.
         """
@@ -586,10 +608,13 @@ def create_server(
         ] = None,
         ctx: Context = None,
     ) -> dict[str, Any]:
-        """Upload a selected FBX/GLB, at most 30 MiB. Use auto_rig=false for already-rigged characters. For a
-        Roblox-compatible export later, upload with rerig_target=r15. Returns auto_rig_confidence (0-1; inspect
-        previews before further spend on low values) and compatibility warnings when available. See workflow
-        handling of untrusted backend data. Allow at least 420 seconds in the host tool timeout, longer for slow
+        """Upload a selected FBX/GLB character, at most 30 MiB. This is also the auto-rigger: to rig an unrigged
+        mesh ("rig this", "add a skeleton", "make it animatable"), set auto_rig=true (priced; bipedal humanoids;
+        typically 30-60 seconds). Leave auto_rig=false for a file that already has a skeleton. To create a new
+        rigged character from an image or a text prompt, use create_character_from_image or
+        preview_character_from_prompt instead. For a Roblox-compatible export later, upload with rerig_target=r15.
+        Returns auto_rig_confidence (0-1; inspect previews before further spend on low values) and compatibility
+        warnings when available. See workflow handling of untrusted backend data. Allow at least 420 seconds in the host tool timeout, longer for slow
         transfers. Reports MCP progress when requested.
         """
         return await with_progress(
@@ -730,6 +755,8 @@ def create_server(
         """Create a new looped motion using the simplified preview API. Closed loops return to the start; open loops
         continue travel. Modify changes existing frames; extend adds a transition. The API samples poses. Allow
         at least 420 seconds in the host, longer for slow transfers. Reports MCP progress when requested.
+        Use it to loop a motion from generate_motion or video-to-motion, such as an idle. Cycles from
+        generate_locomotion are already built to loop.
         """
         target = zone_end_position.model_dump(exclude_none=True) if zone_end_position is not None else None
         return await with_progress(
