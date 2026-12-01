@@ -1,5 +1,6 @@
 """Coverage for exposed rigging options: front_facing, include_fingers, rerig_target."""
 
+import asyncio
 import json
 
 import httpx
@@ -7,6 +8,7 @@ import pytest
 from fakes import FakeAPI
 from PIL import Image
 
+from uthana_mcp import operations
 from uthana_mcp.api import UthanaAPI
 from uthana_mcp.billing import receipt_billing
 from uthana_mcp.errors import APIError
@@ -172,7 +174,9 @@ async def test_schema_documents_every_rigging_option():
     assert image["include_fingers"].get("default") is True
 
 
-async def test_character_image_can_reach_api_when_upload_policy_is_unavailable(tmp_path):
+@pytest.mark.parametrize("failure", ["error", "timeout"])
+async def test_character_image_can_reach_api_when_upload_policy_is_unavailable(tmp_path, monkeypatch, failure):
+    monkeypatch.setattr(operations, "UPLOAD_POLICY_TIMEOUT_SECONDS", 0.01)
     source = tmp_path / "reference.png"
     Image.new("RGB", (8, 8)).save(source)
     with source.open("r+b") as image_file:
@@ -181,6 +185,8 @@ async def test_character_image_can_reach_api_when_upload_policy_is_unavailable(t
     class UnavailablePolicyAPI(FakeAPI):
         async def upload_limit(self, category: str) -> int | None:
             assert category == "character_image"
+            if failure == "timeout":
+                await asyncio.Event().wait()
             raise APIError("Policy lookup unavailable")
 
     api = UnavailablePolicyAPI()

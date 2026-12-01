@@ -1,5 +1,6 @@
 """Host-independent Uthana operations; reusable without importing MCP."""
 
+import asyncio
 import hashlib
 import io
 import json
@@ -38,6 +39,7 @@ from .validation import (
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+UPLOAD_POLICY_TIMEOUT_SECONDS = 5
 ROBOTS = frozenset({"unitree_g1"})
 ROBOT_EXPORT_FPS = frozenset({24, 30, 60})
 
@@ -399,8 +401,8 @@ class Operations:
 
     async def _character_upload_limit(self, category: str) -> int:
         try:
-            limit = await self.api.upload_limit(category)
-        except APIError:
+            limit = await asyncio.wait_for(self.api.upload_limit(category), timeout=UPLOAD_POLICY_TIMEOUT_SECONDS)
+        except (APIError, asyncio.TimeoutError):
             # The upload endpoint remains authoritative when metadata is unavailable.
             limit = None
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else MAX_UPLOAD_BYTES
