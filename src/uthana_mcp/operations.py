@@ -39,6 +39,10 @@ from .validation import (
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+CHARACTER_UPLOAD_FALLBACK_BYTES = {
+    "character_mesh": 30 * 1024 * 1024,
+    "character_image": 16 * 1024 * 1024,
+}
 UPLOAD_POLICY_TIMEOUT_SECONDS = 5
 ROBOTS = frozenset({"unitree_g1"})
 ROBOT_EXPORT_FPS = frozenset({24, 30, 60})
@@ -412,9 +416,11 @@ class Operations:
             async with asyncio.timeout(UPLOAD_POLICY_TIMEOUT_SECONDS):
                 limit = await self.api.upload_limit(category)
         except (APIError, TimeoutError):
-            # The upload endpoint remains authoritative when metadata is unavailable.
             limit = None
-        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else MAX_UPLOAD_BYTES
+        # Keep the previous local memory bounds when the server cannot supply a limit.
+        if limit is None:
+            return CHARACTER_UPLOAD_FALLBACK_BYTES[category]
+        return min(limit, MAX_UPLOAD_BYTES)
 
     async def _read_character_input(self, filename, extensions, category, needs_upload):
         if not needs_upload():

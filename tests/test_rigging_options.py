@@ -204,25 +204,34 @@ async def test_schema_documents_every_rigging_option():
     assert image["include_fingers"].get("default") is True
 
 
-@pytest.mark.parametrize("failure", ["error", "timeout"])
-async def test_character_image_can_reach_api_when_upload_policy_is_unavailable(tmp_path, monkeypatch, failure):
+@pytest.mark.parametrize("policy", ["missing", "error", "timeout", "available"])
+async def test_large_character_image_requires_available_policy(tmp_path, monkeypatch, policy):
     monkeypatch.setattr(operations, "UPLOAD_POLICY_TIMEOUT_SECONDS", 0.01)
     source = tmp_path / "reference.png"
     Image.new("RGB", (8, 8)).save(source)
     with source.open("r+b") as image_file:
         image_file.truncate(16 * 1024 * 1024 + 1)
 
-    class UnavailablePolicyAPI(FakeAPI):
+    class OrganizationAPI(FakeAPI):
         async def upload_limit(self, category: str) -> int | None:
             assert category == "character_image"
-            if failure == "timeout":
+            if policy == "available":
+                return 20 * 1024 * 1024
+            if policy == "missing":
+                return None
+            if policy == "timeout":
                 await asyncio.Event().wait()
             raise APIError("Policy lookup unavailable")
 
-    api = UnavailablePolicyAPI()
+    api = OrganizationAPI()
     ops = Operations(api, tmp_path / "state", tmp_path)
-    result = await ops.create_character_from_image("upload-reference", str(source), "Rig")
-    assert result["character_id"] == "imagechar1"
+    if policy == "available":
+        result = await ops.create_character_from_image("upload-reference", str(source), "Rig")
+        assert result["character_id"] == "imagechar1"
+    else:
+        with pytest.raises(ValueError, match="16 MiB"):
+            await ops.create_character_from_image("upload-reference", str(source), "Rig")
+        assert not api.calls
 
 
 def test_upload_precheck_reports_the_exact_fractional_mib_limit(tmp_path):
