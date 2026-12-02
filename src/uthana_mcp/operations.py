@@ -428,7 +428,10 @@ class Operations:
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
         limit = MAX_UPLOAD_BYTES
         if self.store.completed(request_id, "upload_character") is None:
-            limit = await self._character_upload_limit("character_mesh")
+            policy_limit = await self._character_upload_limit("character_mesh")
+            # A concurrent request can complete while the policy query is in flight.
+            if self.store.completed(request_id, "upload_character") is None:
+                limit = policy_limit
         filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, limit)
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
@@ -461,11 +464,16 @@ class Operations:
         text(name)
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
+        def needs_image_upload():
+            return self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
+                request_id
+            ).get("progress")
+
         limit = MAX_UPLOAD_BYTES
-        if self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
-            request_id
-        ).get("progress"):
-            limit = await self._character_upload_limit("character_image")
+        if needs_image_upload():
+            policy_limit = await self._character_upload_limit("character_image")
+            if needs_image_upload():
+                limit = policy_limit
         filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, limit)
         try:
             with warnings.catch_warnings():

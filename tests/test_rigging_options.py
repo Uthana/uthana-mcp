@@ -140,6 +140,36 @@ async def test_character_upload_obeys_current_org_limit(tmp_path, limit_mib):
         assert any(name == "upload_character" for name, _ in api.calls)
 
 
+@pytest.mark.parametrize("image", [False, True])
+async def test_completed_upload_replays_when_policy_changes_during_lookup(tmp_path, image):
+    source = tmp_path / ("selected.png" if image else "selected.glb")
+    if image:
+        Image.new("RGB", (8, 8)).save(source)
+    else:
+        source.write_bytes(b"character")
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    class ChangingPolicyAPI(FakeAPI):
+        async def upload_limit(self, category):
+            if waiting.is_set():
+                return None
+            waiting.set()
+            await release.wait()
+            return 1
+
+    api = ChangingPolicyAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    upload = ops.create_character_from_image if image else ops.upload_character
+    pending = asyncio.create_task(upload("shared", str(source), "Rig"))
+    try:
+        await asyncio.wait_for(waiting.wait(), timeout=1)
+        await upload("shared", str(source), "Rig")
+    finally:
+        release.set()
+    assert (await pending)["replayed"]
+
+
 async def test_image_character_include_fingers_choice(tmp_path):
     inputs = tmp_path / "inputs"
     inputs.mkdir()
