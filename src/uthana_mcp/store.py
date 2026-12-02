@@ -17,6 +17,8 @@ from .errors import APIError, UnsubmittedCancellation
 from .fingerprints import fingerprint, matches
 from .validation import identifier
 
+CHARACTER_FILE_RETRY = "Choose a smaller file and use a new request ID."
+
 
 class Store:
     def __init__(self, directory: Path, scope: str):
@@ -54,18 +56,23 @@ class Store:
             ).fetchone()
         if row is None:
             return {"request_id": request_id, "state": "not_found"}
+        error = json.loads(row[4]) if row[4] else None
         return {
             "request_id": request_id,
             "operation": row[0],
             "state": row[1],
             "result": json.loads(row[2]) if row[2] else None,
             "updated_at_unix": row[3],
-            "error": json.loads(row[4]) if row[4] else None,
+            "error": error,
             **({"progress": json.loads(row[5])} if row[5] else {}),
             "next_action": (
-                "Correct the reported cause, then explicitly retry the same request ID and arguments"
-                if row[1] == "rejected"
-                else "Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None
+                CHARACTER_FILE_RETRY
+                if row[1] == "rejected" and (error or {}).get("category") == "character_file"
+                else (
+                    "Correct the reported cause, then explicitly retry the same request ID and arguments"
+                    if row[1] == "rejected"
+                    else "Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None
+                )
             ),
         }
 
@@ -229,9 +236,13 @@ class Store:
                 raise
             if state == "rejected":
                 guidance = (
-                    "Use a new request ID when changing the clip range."
-                    if error.category in {"video_length", "video_trim"}
-                    else "Correct the cause, then explicitly retry the same request ID and arguments."
+                    CHARACTER_FILE_RETRY
+                    if error.category == "character_file"
+                    else (
+                        "Use a new request ID when changing the clip range."
+                        if error.category in {"video_length", "video_trim"}
+                        else "Correct the cause, then explicitly retry the same request ID and arguments."
+                    )
                 )
                 raise APIError(
                     f"{error} {guidance}",

@@ -94,6 +94,35 @@ def test_confirmed_character_size_rejection_is_safe_to_retry(mutation, purpose, 
     assert (error.category, error.outcome) == ("character_file", "rejected")
 
 
+async def test_confirmed_character_size_receipt_guides_replacing_the_file(tmp_path):
+    source = tmp_path / "selected.glb"
+    source.write_bytes(b"fixture")
+    api = FakeAPI()
+
+    async def oversized(*args):
+        raise graphql_error(
+            {
+                "data": {"create_character": None},
+                "errors": [
+                    {
+                        "type": "ValueError",
+                        "path": ["create_character"],
+                        "message": "File is too large for character upload. upload a file of 50 mib or less.",
+                    }
+                ],
+            },
+            "create_character",
+        )
+
+    api.upload_character = oversized
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    with pytest.raises(APIError, match="use a new request ID"):
+        await ops.upload_character("upload1", str(source), "Selected character")
+    receipt = ops.recover_request("upload1")
+    assert receipt["state"] == "rejected"
+    assert receipt["next_action"] == "Choose a smaller file and use a new request ID."
+
+
 @pytest.mark.parametrize(
     "message,category",
     [
