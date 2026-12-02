@@ -71,6 +71,30 @@ async def test_preview_http_404_is_not_found():
 
 
 @pytest.mark.parametrize(
+    "mutation,purpose,size",
+    [
+        ("create_character", "character upload", " (101.00 MiB)"),
+        ("create_image_from_image", "character image upload", ""),
+    ],
+)
+def test_confirmed_character_size_rejection_is_safe_to_retry(mutation, purpose, size):
+    error = graphql_error(
+        {
+            "data": {mutation: None},
+            "errors": [
+                {
+                    "type": "ValueError",
+                    "path": [mutation],
+                    "message": f"File is too large for {purpose}{size}. Upload a file of 50 MiB or less.".capitalize(),
+                }
+            ],
+        },
+        mutation,
+    )
+    assert (error.category, error.outcome) == ("character_file", "rejected")
+
+
+@pytest.mark.parametrize(
     "message,category",
     [
         ("No rig found in scene /private/secret", "character_rig"),
