@@ -229,7 +229,7 @@ async def test_large_character_image_requires_available_policy(tmp_path, monkeyp
         result = await ops.create_character_from_image("upload-reference", str(source), "Rig")
         assert result["character_id"] == "imagechar1"
     else:
-        with pytest.raises(ValueError, match="16 MiB"):
+        with pytest.raises(ValueError, match="organization limit is unavailable.*temporary 16 MiB"):
             await ops.create_character_from_image("upload-reference", str(source), "Rig")
         assert not api.calls
 

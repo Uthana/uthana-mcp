@@ -411,28 +411,31 @@ class Operations:
             request_id, "video", args, lambda: self.api.video(filename, data, name, model, **options)
         )
 
-    async def _character_upload_limit(self, category: str) -> int:
+    async def _character_upload_limit(self, category: str) -> int | None:
         try:
             async with asyncio.timeout(UPLOAD_POLICY_TIMEOUT_SECONDS):
                 limit = await self.api.upload_limit(category)
         except (APIError, TimeoutError):
             limit = None
-        # Keep the previous local memory bounds when the server cannot supply a limit.
-        if limit is None:
-            return CHARACTER_UPLOAD_FALLBACK_BYTES[category]
-        return min(limit, MAX_UPLOAD_BYTES)
+        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else None
 
     async def _read_character_input(self, filename, extensions, category, needs_upload):
         if not needs_upload():
             return self.read_input(filename, extensions)
-        limit = await self._character_upload_limit(category)
+        policy_limit = await self._character_upload_limit(category)
+        limit = policy_limit if policy_limit is not None else CHARACTER_UPLOAD_FALLBACK_BYTES[category]
         try:
             return self.read_input(filename, extensions, limit)
         except _UploadSizeError:
             # Another process may have completed or prepared the request during the read.
-            if limit == MAX_UPLOAD_BYTES or needs_upload():
-                raise
-            return self.read_input(filename, extensions)
+            if limit < MAX_UPLOAD_BYTES and not needs_upload():
+                return self.read_input(filename, extensions)
+            if policy_limit is None:
+                raise ValueError(
+                    f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB "
+                    "limit applies until policy lookup succeeds. Retry later or choose a smaller file."
+                ) from None
+            raise
 
     async def upload_character(
         self,
