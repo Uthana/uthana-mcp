@@ -401,6 +401,8 @@ class UthanaAPI:
         }
 
     async def prepare_character_image(self, filename, content):
+        # The operation already checks the organization and MCP transport limits.
+        # Bound the SDK snapshot to this validated payload, which may exceed 16 MiB.
         result = await self._call(
             self.client.characters.prepare_from_image_bytes,
             filename,
