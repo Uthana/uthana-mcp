@@ -21,7 +21,7 @@ from .assets import AssetLifecycle
 from .billing import PUBLISHED_MODELS, estimate_cost, receipt_billing
 from .billing_history import billing_history_page, ledger_request
 from .catalog import AssetBrowseInput, MotionBrowseInput, asset_page, usage_snapshot
-from .errors import APIError
+from .errors import APIError, UnsubmittedCancellation
 from .safe_open import open_nofollow
 from .stitching import StitchInput
 from .store import Store
@@ -431,21 +431,38 @@ class Operations:
             )
 
         if not needs_upload():
-            return self.read_input(filename, extensions)
+            return (*self.read_input(filename, extensions), False)
         policy_limit = await self._character_upload_limit(category)
         limit = policy_limit if policy_limit is not None else CHARACTER_UPLOAD_FALLBACK_BYTES[category]
         try:
-            return self.read_input(filename, extensions, limit)
+            return (*self.read_input(filename, extensions, limit), True)
         except _UploadSizeError:
             # Another process may have completed or prepared the request during the read.
             if limit < MAX_UPLOAD_BYTES and not needs_upload():
-                return self.read_input(filename, extensions)
+                return (*self.read_input(filename, extensions), False)
             if policy_limit is None:
                 raise ValueError(
                     f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB "
                     "limit applies until policy lookup succeeds. Retry later or choose a smaller file."
                 ) from None
             raise
+
+    async def _check_claimed_character_upload(self, category, size):
+        # Only reached when a receipt changed from a replay or unresolved request to a new upload.
+        try:
+            limit = await self._character_upload_limit(category)
+        except asyncio.CancelledError:
+            raise UnsubmittedCancellation("Upload policy lookup was cancelled before submission.") from None
+        if limit is None:
+            limit = CHARACTER_UPLOAD_FALLBACK_BYTES[category]
+            message = (
+                f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB limit applies. "
+                "Retry later or choose a smaller file."
+            )
+        else:
+            message = f"The file exceeds the current upload limit of {limit:,} bytes."
+        if size > limit:
+            raise APIError(message, category="character_file", outcome="rejected")
 
     async def upload_character(
         self,
@@ -465,7 +482,7 @@ class Operations:
             raise ValueError("auto_rig, front_facing, and include_fingers must be booleans")
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
-        filename, data, digest = await self._read_character_input(
+        filename, data, digest, checked = await self._read_character_input(
             request_id, "upload_character", file_path, {".fbx", ".glb"}, "character_mesh"
         )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
@@ -479,6 +496,8 @@ class Operations:
             args["rerig_target"] = rerig_target
 
         async def invoke():
+            if not checked:
+                await self._check_claimed_character_upload("character_mesh", len(data))
             self.store.record_progress(
                 request_id,
                 "upload_character",
@@ -500,7 +519,7 @@ class Operations:
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
 
-        filename, data, digest = await self._read_character_input(
+        filename, data, digest, checked = await self._read_character_input(
             request_id, "character_from_image", file_path, {".png", ".jpg", ".jpeg"}, "character_image"
         )
         try:
@@ -525,6 +544,8 @@ class Operations:
             # creating a second preview/character. Unknown outcomes remain blocked.
             prepared = self.store.get_request(request_id).get("progress")
             if prepared is None:
+                if not checked:
+                    await self._check_claimed_character_upload("character_image", len(data))
                 prepared = await self.api.prepare_character_image(filename, data)
                 self.store.record_progress(request_id, "character_from_image", prepared)
             result = await self.api.finalize_character_image(prepared, name, include_fingers)

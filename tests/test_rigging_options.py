@@ -194,6 +194,44 @@ async def test_pending_character_upload_checks_changed_arguments_first(tmp_path)
         await pending
 
 
+async def test_retryable_receipt_checks_size_after_claim(tmp_path, monkeypatch):
+    source = tmp_path / "selected.glb"
+    source.write_bytes(b"character")
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class ChangingPolicyAPI(FakeAPI):
+        async def upload_limit(self, category):
+            return 1 if started.is_set() else None
+
+        async def upload_character(self, *args):
+            assert not started.is_set()
+            started.set()
+            await release.wait()
+            return await super().upload_character(*args)
+
+    api = ChangingPolicyAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    pending = asyncio.create_task(ops.upload_character("shared", str(source), "Rig"))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1)
+        read_input = ops.read_input
+
+        def read_after_rejection(*args):
+            snapshot = read_input(*args)
+            with ops.store.connect() as db:
+                db.execute("UPDATE requests SET state='rejected' WHERE id='shared'")
+            return snapshot
+
+        monkeypatch.setattr(ops, "read_input", read_after_rejection)
+        with pytest.raises(APIError, match="current upload limit"):
+            await ops.upload_character("shared", str(source), "Rig")
+        assert ops.recover_request("shared")["state"] == "rejected"
+    finally:
+        release.set()
+        await pending
+
+
 async def test_image_character_include_fingers_choice(tmp_path):
     inputs = tmp_path / "inputs"
     inputs.mkdir()
