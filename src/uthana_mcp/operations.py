@@ -419,18 +419,8 @@ class Operations:
             limit = None
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else None
 
-    async def _read_character_input(self, request_id, operation, filename, extensions, category):
-        def needs_upload():
-            receipt = self.store.get_request(request_id)
-            if receipt["state"] == "not_found":
-                return True
-            return (
-                receipt["state"] == "rejected"
-                and receipt["operation"] == operation
-                and not (category == "character_image" and receipt.get("progress"))
-            )
-
-        if not needs_upload():
+    async def _read_character_input(self, request_id, filename, extensions, category):
+        if self.store.get_request(request_id)["state"] != "not_found":
             return (*self.read_input(filename, extensions), False)
         policy_limit = await self._character_upload_limit(category)
         limit = policy_limit if policy_limit is not None else CHARACTER_UPLOAD_FALLBACK_BYTES[category]
@@ -438,7 +428,7 @@ class Operations:
             return (*self.read_input(filename, extensions, limit), True)
         except _UploadSizeError:
             # Another process may have completed or prepared the request during the read.
-            if limit < MAX_UPLOAD_BYTES and not needs_upload():
+            if limit < MAX_UPLOAD_BYTES and self.store.get_request(request_id)["state"] != "not_found":
                 return (*self.read_input(filename, extensions), False)
             if policy_limit is None:
                 raise ValueError(
@@ -447,22 +437,24 @@ class Operations:
                 ) from None
             raise
 
-    async def _check_claimed_character_upload(self, category, size):
-        # Only reached when a receipt changed from a replay or unresolved request to a new upload.
+    async def _check_claimed_character_upload(self, upload_category, size):
+        # An existing receipt must pass the fingerprint check before a new upload can be attempted.
         try:
-            limit = await self._character_upload_limit(category)
+            limit = await self._character_upload_limit(upload_category)
         except asyncio.CancelledError:
             raise UnsubmittedCancellation("Upload policy lookup was cancelled before submission.") from None
         if limit is None:
-            limit = CHARACTER_UPLOAD_FALLBACK_BYTES[category]
+            category = "upload_policy_unavailable"
+            limit = CHARACTER_UPLOAD_FALLBACK_BYTES[upload_category]
             message = (
                 f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB limit applies. "
                 "Retry later or choose a smaller file."
             )
         else:
+            category = "character_file"
             message = f"The file exceeds the current upload limit of {limit:,} bytes."
         if size > limit:
-            raise APIError(message, category="character_file", outcome="rejected")
+            raise APIError(message, category=category, outcome="rejected")
 
     async def upload_character(
         self,
@@ -483,7 +475,7 @@ class Operations:
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
         filename, data, digest, checked = await self._read_character_input(
-            request_id, "upload_character", file_path, {".fbx", ".glb"}, "character_mesh"
+            request_id, file_path, {".fbx", ".glb"}, "character_mesh"
         )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
@@ -520,7 +512,7 @@ class Operations:
             raise ValueError("include_fingers must be a boolean")
 
         filename, data, digest, checked = await self._read_character_input(
-            request_id, "character_from_image", file_path, {".png", ".jpg", ".jpeg"}, "character_image"
+            request_id, file_path, {".png", ".jpg", ".jpeg"}, "character_image"
         )
         try:
             with warnings.catch_warnings():
