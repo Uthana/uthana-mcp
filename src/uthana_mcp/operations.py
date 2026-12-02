@@ -73,6 +73,10 @@ class TtmGenerationArgs(TypedDict):
     fast: NotRequired[bool]
 
 
+class _UploadSizeError(ValueError):
+    pass
+
+
 class Operations:
     def __init__(self, api, directory, input_directory=None):
         self.api = api
@@ -376,10 +380,14 @@ class Operations:
             fd = open_nofollow(path)
             with os.fdopen(fd, "rb") as f:
                 info = os.fstat(f.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+                if not stat.S_ISREG(info.st_mode):
                     raise ValueError(f"Upload must be a regular file no larger than {limit_label}")
+                if info.st_size > max_bytes:
+                    raise _UploadSizeError(f"Upload must be a regular file no larger than {limit_label}")
                 data = f.read(max_bytes + 1)
-            if not data or len(data) > max_bytes:
+            if len(data) > max_bytes:
+                raise _UploadSizeError(f"Upload must contain 1 byte to {limit_label}")
+            if not data:
                 raise ValueError(f"Upload must contain 1 byte to {limit_label}")
         except (OSError, RuntimeError):
             raise ValueError(
@@ -408,6 +416,18 @@ class Operations:
             limit = None
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else MAX_UPLOAD_BYTES
 
+    async def _read_character_input(self, filename, extensions, category, needs_upload):
+        if not needs_upload():
+            return self.read_input(filename, extensions)
+        limit = await self._character_upload_limit(category)
+        try:
+            return self.read_input(filename, extensions, limit)
+        except _UploadSizeError:
+            # Another process may have completed or prepared the request during the read.
+            if limit == MAX_UPLOAD_BYTES or needs_upload():
+                raise
+            return self.read_input(filename, extensions)
+
     async def upload_character(
         self,
         request_id,
@@ -426,13 +446,12 @@ class Operations:
             raise ValueError("auto_rig, front_facing, and include_fingers must be booleans")
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
-        limit = MAX_UPLOAD_BYTES
-        if self.store.completed(request_id, "upload_character") is None:
-            policy_limit = await self._character_upload_limit("character_mesh")
-            # A concurrent request can complete while the policy query is in flight.
-            if self.store.completed(request_id, "upload_character") is None:
-                limit = policy_limit
-        filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, limit)
+        filename, data, digest = await self._read_character_input(
+            file_path,
+            {".fbx", ".glb"},
+            "character_mesh",
+            lambda: self.store.completed(request_id, "upload_character") is None,
+        )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
         # Omit new default options from the fingerprint so pre-expansion receipts still replay.
@@ -470,12 +489,9 @@ class Operations:
                 request_id
             ).get("progress")
 
-        limit = MAX_UPLOAD_BYTES
-        if needs_image_upload():
-            policy_limit = await self._character_upload_limit("character_image")
-            if needs_image_upload():
-                limit = policy_limit
-        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, limit)
+        filename, data, digest = await self._read_character_input(
+            file_path, {".png", ".jpg", ".jpeg"}, "character_image", needs_image_upload
+        )
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
