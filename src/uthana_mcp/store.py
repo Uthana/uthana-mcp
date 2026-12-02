@@ -17,6 +17,13 @@ from .errors import APIError, UnsubmittedCancellation
 from .fingerprints import fingerprint, matches
 from .validation import identifier
 
+REJECTED_UPLOAD_ACTIONS = {
+    "character_file": "Choose a smaller file and use a new request ID.",
+    "upload_policy_unavailable": (
+        "Retry the original file later with the same request ID, or use a new request ID for a smaller file."
+    ),
+}
+
 
 class Store:
     def __init__(self, directory: Path, scope: str):
@@ -54,18 +61,22 @@ class Store:
             ).fetchone()
         if row is None:
             return {"request_id": request_id, "state": "not_found"}
+        error = json.loads(row[4]) if row[4] else None
         return {
             "request_id": request_id,
             "operation": row[0],
             "state": row[1],
             "result": json.loads(row[2]) if row[2] else None,
             "updated_at_unix": row[3],
-            "error": json.loads(row[4]) if row[4] else None,
+            "error": error,
             **({"progress": json.loads(row[5])} if row[5] else {}),
             "next_action": (
-                "Correct the reported cause, then explicitly retry the same request ID and arguments"
+                REJECTED_UPLOAD_ACTIONS.get(
+                    (error or {}).get("category"),
+                    "Correct the reported cause, then explicitly retry the same request ID and arguments",
+                )
                 if row[1] == "rejected"
-                else "Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None
+                else ("Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None)
             ),
         }
 
@@ -156,13 +167,15 @@ class Store:
             )
         return history
 
-    async def mutation(self, request_id, operation, args, invoke):
+    async def mutation(self, request_id, operation, args, invoke, *, expected_rejected_at=...):
         identifier(request_id)
         fingerprint = self.fingerprint(operation, args)
         with self.connect() as db:
             # Claim atomically across local processes before making any upstream mutation.
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT fingerprint,state,result FROM requests WHERE id=?", (request_id,)).fetchone()
+            row = db.execute(
+                "SELECT fingerprint,state,result,updated FROM requests WHERE id=?", (request_id,)
+            ).fetchone()
             if row:
                 if not matches(row[0], operation, args):
                     raise ValueError("request_id was already used with different arguments")
@@ -171,6 +184,10 @@ class Store:
                 if row[1] != "rejected":
                     raise ValueError(
                         "Request is pending or unresolved. Inspect get_request_status and the configured Uthana account; do not resubmit"
+                    )
+                if expected_rejected_at is not ... and expected_rejected_at != row[3]:
+                    raise ValueError(
+                        "The request was rejected while this call was in progress. Inspect get_request_status before retrying."
                     )
             if operation == "character_from_prompt":
                 self._claim_preview_finalization(
@@ -228,10 +245,13 @@ class Store:
             if isinstance(exc, asyncio.CancelledError):
                 raise
             if state == "rejected":
-                guidance = (
-                    "Use a new request ID when changing the clip range."
-                    if error.category in {"video_length", "video_trim"}
-                    else "Correct the cause, then explicitly retry the same request ID and arguments."
+                guidance = REJECTED_UPLOAD_ACTIONS.get(
+                    error.category,
+                    (
+                        "Use a new request ID when changing the clip range."
+                        if error.category in {"video_length", "video_trim"}
+                        else "Correct the cause, then explicitly retry the same request ID and arguments."
+                    ),
                 )
                 raise APIError(
                     f"{error} {guidance}",

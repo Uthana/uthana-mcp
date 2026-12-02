@@ -586,8 +586,10 @@ def create_server(
         ] = None,
         ctx: Context = None,
     ) -> dict[str, Any]:
-        """Upload a selected FBX/GLB, at most 30 MiB. Use auto_rig=false for already-rigged characters. For a
-        Roblox-compatible export later, upload with rerig_target=r15. Returns auto_rig_confidence (0-1; inspect
+        """Upload a selected FBX/GLB within your organization's size limit, capped at 200 MiB by MCP.
+        If the organization limit is unavailable, MCP uses a temporary 30 MiB limit.
+        Use auto_rig=false for already-rigged characters. For a Roblox-compatible export later, upload
+        with rerig_target=r15. Returns auto_rig_confidence (0-1; inspect
         previews before further spend on low values) and compatibility warnings when available. See workflow
         handling of untrusted backend data. Allow at least 420 seconds in the host tool timeout, longer for slow
         transfers. Reports MCP progress when requested.
@@ -618,8 +620,10 @@ def create_server(
         ] = True,
         ctx: Context = None,
     ) -> dict[str, Any]:
-        """Create a rigged character from a selected PNG/JPEG: at most 16 MiB, 16 megapixels, and one frame. After
-        stage 1 the receipt records the prepared character ID; that ID is not yet a usable character. Allow at
+        """Create a rigged character from a selected single-frame PNG/JPEG of at most 16 megapixels.
+        The file must fit your organization's limit and MCP's 200 MiB cap. If the organization limit
+        is unavailable, MCP uses a temporary 16 MiB limit. After stage 1 the receipt records the prepared
+        character ID; that ID is not yet a usable character. Allow at
         least 1080 seconds in the host, longer for slow transfers. Reports MCP progress when requested.
         """
         return await with_progress(

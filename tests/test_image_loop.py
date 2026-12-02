@@ -116,7 +116,7 @@ async def test_image_validation_happens_before_upstream_writes(tmp_path, kind):
         Image.new("RGB", (8, 8)).save(path, format="JPEG")
     else:
         with path.open("wb") as file:
-            file.truncate(16 * 1024 * 1024 + 1)
+            file.truncate(8 * 1024 * 1024 + 1)
     api = FakeAPI()
     ops = Operations(api, tmp_path / "state", path.parent)
     with pytest.raises(ValueError):
