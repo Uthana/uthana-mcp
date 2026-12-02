@@ -420,16 +420,18 @@ class Operations:
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else None
 
     async def _read_character_input(self, request_id, filename, extensions, category):
-        if self.store.get_request(request_id)["state"] != "not_found":
-            return (*self.read_input(filename, extensions), False)
+        receipt = self.store.get_request(request_id)
+        if receipt["state"] != "not_found":
+            rejected_at = receipt["updated_at_unix"] if receipt["state"] == "rejected" else None
+            return (*self.read_input(filename, extensions), rejected_at)
         policy_limit = await self._character_upload_limit(category)
         limit = policy_limit if policy_limit is not None else CHARACTER_UPLOAD_FALLBACK_BYTES[category]
         try:
-            return (*self.read_input(filename, extensions, limit), True)
+            return (*self.read_input(filename, extensions, limit), None)
         except _UploadSizeError:
             # Another process may have completed or prepared the request during the read.
             if limit < MAX_UPLOAD_BYTES and self.store.get_request(request_id)["state"] != "not_found":
-                return (*self.read_input(filename, extensions), False)
+                return (*self.read_input(filename, extensions), None)
             if policy_limit is None:
                 raise ValueError(
                     f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB "
@@ -471,7 +473,7 @@ class Operations:
             raise ValueError("auto_rig, front_facing, and include_fingers must be booleans")
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
-        filename, data, digest, checked = await self._read_character_input(
+        filename, data, digest, rejected_at = await self._read_character_input(
             request_id, file_path, {".fbx", ".glb"}, "character_mesh"
         )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
@@ -485,7 +487,7 @@ class Operations:
             args["rerig_target"] = rerig_target
 
         async def invoke():
-            if not checked:
+            if rejected_at is not None:
                 await self._check_claimed_character_upload("character_mesh", len(data))
             self.store.record_progress(
                 request_id,
@@ -501,14 +503,14 @@ class Operations:
                 filename, data, name, auto_rig, front_facing, include_fingers, rerig_target
             )
 
-        return await self.store.mutation(request_id, "upload_character", args, invoke)
+        return await self.store.mutation(request_id, "upload_character", args, invoke, expected_rejected_at=rejected_at)
 
     async def create_character_from_image(self, request_id, file_path, name, include_fingers=True):
         text(name)
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
 
-        filename, data, digest, checked = await self._read_character_input(
+        filename, data, digest, rejected_at = await self._read_character_input(
             request_id, file_path, {".png", ".jpg", ".jpeg"}, "character_image"
         )
         try:
@@ -533,7 +535,7 @@ class Operations:
             # creating a second preview/character. Unknown outcomes remain blocked.
             prepared = self.store.get_request(request_id).get("progress")
             if prepared is None:
-                if not checked:
+                if rejected_at is not None:
                     await self._check_claimed_character_upload("character_image", len(data))
                 prepared = await self.api.prepare_character_image(filename, data)
                 self.store.record_progress(request_id, "character_from_image", prepared)
@@ -546,7 +548,9 @@ class Operations:
                 "stage": "character_created",
             }
 
-        return await self.store.mutation(request_id, "character_from_image", args, invoke)
+        return await self.store.mutation(
+            request_id, "character_from_image", args, invoke, expected_rejected_at=rejected_at
+        )
 
     async def preview_character_from_prompt(self, request_id, prompt):
         text(prompt, 1000)

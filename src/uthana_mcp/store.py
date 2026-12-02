@@ -167,13 +167,15 @@ class Store:
             )
         return history
 
-    async def mutation(self, request_id, operation, args, invoke):
+    async def mutation(self, request_id, operation, args, invoke, *, expected_rejected_at=...):
         identifier(request_id)
         fingerprint = self.fingerprint(operation, args)
         with self.connect() as db:
             # Claim atomically across local processes before making any upstream mutation.
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT fingerprint,state,result FROM requests WHERE id=?", (request_id,)).fetchone()
+            row = db.execute(
+                "SELECT fingerprint,state,result,updated FROM requests WHERE id=?", (request_id,)
+            ).fetchone()
             if row:
                 if not matches(row[0], operation, args):
                     raise ValueError("request_id was already used with different arguments")
@@ -182,6 +184,10 @@ class Store:
                 if row[1] != "rejected":
                     raise ValueError(
                         "Request is pending or unresolved. Inspect get_request_status and the configured Uthana account; do not resubmit"
+                    )
+                if expected_rejected_at is not ... and expected_rejected_at != row[3]:
+                    raise ValueError(
+                        "The request was rejected while this call was in progress. Inspect get_request_status before retrying."
                     )
             if operation == "character_from_prompt":
                 self._claim_preview_finalization(

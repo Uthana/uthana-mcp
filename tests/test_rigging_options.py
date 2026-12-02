@@ -228,6 +228,9 @@ async def test_retryable_receipt_checks_size_after_claim(tmp_path, monkeypatch, 
             return snapshot
 
         monkeypatch.setattr(ops, "read_input", read_after_rejection)
+        with pytest.raises(ValueError, match="rejected while this call was in progress"):
+            await ops.upload_character("shared", str(source), "Rig")
+        monkeypatch.setattr(ops, "read_input", read_input)
         expected = (
             "Retry the original file later with the same request ID" if policy_unavailable else "current upload limit"
         )
