@@ -446,10 +446,7 @@ class Operations:
         if limit is None:
             category = "upload_policy_unavailable"
             limit = CHARACTER_UPLOAD_FALLBACK_BYTES[upload_category]
-            message = (
-                f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB limit applies. "
-                "Retry later or choose a smaller file."
-            )
+            message = f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB limit applies."
         else:
             category = "character_file"
             message = f"The file exceeds the current upload limit of {limit:,} bytes."

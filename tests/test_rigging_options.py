@@ -194,15 +194,19 @@ async def test_pending_character_upload_checks_changed_arguments_first(tmp_path)
         await pending
 
 
-async def test_retryable_receipt_checks_size_after_claim(tmp_path, monkeypatch):
+@pytest.mark.parametrize("policy_unavailable", [False, True])
+async def test_retryable_receipt_checks_size_after_claim(tmp_path, monkeypatch, policy_unavailable):
     source = tmp_path / "selected.glb"
-    source.write_bytes(b"character")
+    with source.open("wb") as handle:
+        handle.truncate(30 * 1024 * 1024 + 1)
     started = asyncio.Event()
     release = asyncio.Event()
 
     class ChangingPolicyAPI(FakeAPI):
         async def upload_limit(self, category):
-            return 1 if started.is_set() else None
+            if not started.is_set():
+                return 50 * 1024 * 1024
+            return None if policy_unavailable else 1
 
         async def upload_character(self, *args):
             assert not started.is_set()
@@ -224,9 +228,16 @@ async def test_retryable_receipt_checks_size_after_claim(tmp_path, monkeypatch):
             return snapshot
 
         monkeypatch.setattr(ops, "read_input", read_after_rejection)
-        with pytest.raises(APIError, match="current upload limit"):
+        expected = (
+            "Retry the original file later with the same request ID" if policy_unavailable else "current upload limit"
+        )
+        with pytest.raises(APIError, match=expected):
             await ops.upload_character("shared", str(source), "Rig")
-        assert ops.recover_request("shared")["state"] == "rejected"
+        receipt = ops.recover_request("shared")
+        assert receipt["state"] == "rejected"
+        if policy_unavailable:
+            assert expected in receipt["next_action"]
+            assert "new request ID for a smaller file" in receipt["next_action"]
     finally:
         release.set()
         await pending

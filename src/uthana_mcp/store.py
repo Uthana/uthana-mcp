@@ -17,7 +17,12 @@ from .errors import APIError, UnsubmittedCancellation
 from .fingerprints import fingerprint, matches
 from .validation import identifier
 
-CHARACTER_FILE_RETRY = "Choose a smaller file and use a new request ID."
+REJECTED_UPLOAD_ACTIONS = {
+    "character_file": "Choose a smaller file and use a new request ID.",
+    "upload_policy_unavailable": (
+        "Retry the original file later with the same request ID, or use a new request ID for a smaller file."
+    ),
+}
 
 
 class Store:
@@ -66,13 +71,12 @@ class Store:
             "error": error,
             **({"progress": json.loads(row[5])} if row[5] else {}),
             "next_action": (
-                CHARACTER_FILE_RETRY
-                if row[1] == "rejected" and (error or {}).get("category") == "character_file"
-                else (
-                    "Correct the reported cause, then explicitly retry the same request ID and arguments"
-                    if row[1] == "rejected"
-                    else "Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None
+                REJECTED_UPLOAD_ACTIONS.get(
+                    (error or {}).get("category"),
+                    "Correct the reported cause, then explicitly retry the same request ID and arguments",
                 )
+                if row[1] == "rejected"
+                else ("Inspect the configured Uthana account; do not resubmit" if row[1] != "complete" else None)
             ),
         }
 
@@ -235,14 +239,13 @@ class Store:
             if isinstance(exc, asyncio.CancelledError):
                 raise
             if state == "rejected":
-                guidance = (
-                    CHARACTER_FILE_RETRY
-                    if error.category == "character_file"
-                    else (
+                guidance = REJECTED_UPLOAD_ACTIONS.get(
+                    error.category,
+                    (
                         "Use a new request ID when changing the clip range."
                         if error.category in {"video_length", "video_trim"}
                         else "Correct the cause, then explicitly retry the same request ID and arguments."
-                    )
+                    ),
                 )
                 raise APIError(
                     f"{error} {guidance}",
