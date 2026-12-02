@@ -170,6 +170,30 @@ async def test_completed_upload_replays_when_policy_changes_during_lookup(tmp_pa
     assert (await pending)["replayed"]
 
 
+async def test_pending_character_upload_checks_changed_arguments_first(tmp_path):
+    source = tmp_path / "selected.glb"
+    source.write_bytes(b"character")
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class PendingUploadAPI(FakeAPI):
+        async def upload_character(self, *args):
+            started.set()
+            await release.wait()
+            return await super().upload_character(*args)
+
+    api = PendingUploadAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    pending = asyncio.create_task(ops.upload_character("shared", str(source), "Rig"))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=1)
+        with pytest.raises(ValueError, match="different arguments"):
+            await ops.upload_character("shared", str(source), "Another Rig")
+    finally:
+        release.set()
+        await pending
+
+
 async def test_image_character_include_fingers_choice(tmp_path):
     inputs = tmp_path / "inputs"
     inputs.mkdir()

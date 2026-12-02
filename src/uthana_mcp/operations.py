@@ -419,7 +419,17 @@ class Operations:
             limit = None
         return min(limit, MAX_UPLOAD_BYTES) if limit is not None else None
 
-    async def _read_character_input(self, filename, extensions, category, needs_upload):
+    async def _read_character_input(self, request_id, operation, filename, extensions, category):
+        def needs_upload():
+            receipt = self.store.get_request(request_id)
+            if receipt["state"] == "not_found":
+                return True
+            return (
+                receipt["state"] == "rejected"
+                and receipt["operation"] == operation
+                and not (category == "character_image" and receipt.get("progress"))
+            )
+
         if not needs_upload():
             return self.read_input(filename, extensions)
         policy_limit = await self._character_upload_limit(category)
@@ -456,10 +466,7 @@ class Operations:
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
         filename, data, digest = await self._read_character_input(
-            file_path,
-            {".fbx", ".glb"},
-            "character_mesh",
-            lambda: self.store.completed(request_id, "upload_character") is None,
+            request_id, "upload_character", file_path, {".fbx", ".glb"}, "character_mesh"
         )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
@@ -493,13 +500,8 @@ class Operations:
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
 
-        def needs_image_upload():
-            return self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
-                request_id
-            ).get("progress")
-
         filename, data, digest = await self._read_character_input(
-            file_path, {".png", ".jpg", ".jpeg"}, "character_image", needs_image_upload
+            request_id, "character_from_image", file_path, {".png", ".jpg", ".jpeg"}, "character_image"
         )
         try:
             with warnings.catch_warnings():
