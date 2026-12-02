@@ -464,6 +464,7 @@ class Operations:
         text(name)
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
+
         def needs_image_upload():
             return self.store.completed(request_id, "character_from_image") is None and not self.store.get_request(
                 request_id
