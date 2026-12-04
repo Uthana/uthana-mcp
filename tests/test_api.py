@@ -572,3 +572,15 @@ async def test_uncertain_sdk_mutation_results_are_not_misreported_as_size_errors
     assert error.value.outcome == "unknown" and error.value.category == "provider_error"
     assert "confirm" in str(error.value) and "size" not in str(error.value) and "secret" not in str(error.value)
     assert len(requests) == 1
+
+
+def test_failed_pose_identifies_missing_person_without_exposing_provider_details():
+    job = {
+        "id": "job1",
+        "status": "FAILED",
+        "result": {"exc": "PoseImageError: No person detected at /private/input.png", "result": None},
+    }
+    normalized = normalize_job(job)
+    assert normalized["state"] == "failed"
+    assert "visible person" in normalized["next_action"]
+    assert "/private/" not in str(normalized)

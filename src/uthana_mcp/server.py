@@ -406,6 +406,7 @@ def create_server(
                 "video-to-motion-2.0",
                 "video-to-motion-2.1",
                 "video-to-motion-3.0",
+                "image-to-pose-1.0",
                 "locomotion-1.0",
                 "stitch-loop-2.0",
                 "autorig",
@@ -416,7 +417,7 @@ def create_server(
         quantity: Annotated[
             Annotated[float, Field(gt=0, le=3600, strict=True)],
             Field(
-                description="Generated output seconds (up to 3600), or a positive whole count of rigs/characters for those capabilities."
+                description="Generated output seconds (up to 3600), or a positive whole count of poses, rigs or characters for those capabilities."
             ),
         ],
     ) -> dict[str, Any]:
@@ -426,8 +427,8 @@ def create_server(
     @tool(annotations=READ)
     async def list_jobs(
         method: Annotated[
-            Literal["TextToMotion", "VideoToMotion", "Other"] | None,
-            Field(description="Optional generation category; omit for all supported categories."),
+            Literal["TextToMotion", "VideoToMotion", "ImageToPose", "Other"] | None,
+            Field(description="Optional generation category. Select ImageToPose to list pose jobs."),
         ] = None,
     ) -> dict[str, Any]:
         """Discover supported jobs from the last 24 hours for your user or organization, newest first.
@@ -517,6 +518,27 @@ def create_server(
             TextContent(type="text", text=json.dumps(metadata)),
             ImageContent(type="image", data=base64.b64encode(data).decode(), mimeType="image/png"),
         ]
+
+    @tool(annotations=WRITE)
+    async def generate_pose_from_image(
+        request_id: Annotated[
+            Id,
+            Field(
+                description="Durable request ID. Reuse it with the same image, name and character to recover the job."
+            ),
+        ],
+        file_path: Annotated[
+            str, Field(description="Path to a selected PNG, JPEG or WebP under UTHANA_MCP_INPUT_DIR.")
+        ],
+        name: Annotated[Name, Field(description="Name for the saved pose motion.")],
+        character_id: Annotated[
+            Id, Field(description="Character used for pose playback and download. Defaults to Tar.")
+        ] = TAR,
+    ) -> dict[str, Any]:
+        """Submit one selected PNG, JPEG or WebP (20 MiB, 20 MP) for a saved static pose.
+        Costs $0.025 on success. Poll get_job, then download for the selected character.
+        """
+        return await ops().image_pose(request_id=request_id, file_path=file_path, name=name, character_id=character_id)
 
     @tool(annotations=WRITE)
     async def generate_motion_from_video(

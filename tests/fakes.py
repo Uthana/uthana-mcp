@@ -180,6 +180,10 @@ class FakeAPI:
         self.motions["looped1"] = native("looped1")
         return {"motion_id": "looped1", "character_id": args["character_id"]}
 
+    async def image_pose(self, **args: Any) -> dict:
+        self.calls.append(("image_pose", args))
+        return {"job_id": "posejob1", "character_id": args["character_id"]}
+
     async def video(self, filename, content, name, model, *, trim=None):
         args = {"filename": filename, "content": content, "name": name, "model": model}
         if trim is not None:

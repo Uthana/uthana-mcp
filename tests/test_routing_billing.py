@@ -185,3 +185,10 @@ def test_vtm3_estimate_uses_configured_rate() -> None:
     estimate = estimate_cost(rates, "video-to-motion-3.0", 7.25)
     assert estimate["estimated_cost_usd"] == "0.4350"
     assert estimate["actual_cost_usd"] is None
+
+
+def test_estimate_pose_counts_paid_outputs():
+    rates = [{"model_key": "image-to-pose-1.0", "unit_price": "0.025", "billing_unit": "pose"}]
+    assert estimate_cost(rates, "image-to-pose-1.0", 2)["estimated_cost_usd"] == "0.0500"
+    with pytest.raises(ValueError, match="whole numbers"):
+        estimate_cost(rates, "image-to-pose-1.0", 0.5)
