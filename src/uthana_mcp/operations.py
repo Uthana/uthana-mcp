@@ -1,5 +1,6 @@
 """Host-independent Uthana operations; reusable without importing MCP."""
 
+import asyncio
 import hashlib
 import io
 import json
@@ -20,7 +21,7 @@ from .assets import AssetLifecycle
 from .billing import PUBLISHED_MODELS, estimate_cost, receipt_billing
 from .billing_history import billing_history_page, ledger_request
 from .catalog import AssetBrowseInput, MotionBrowseInput, asset_page, usage_snapshot
-from .errors import APIError
+from .errors import APIError, UnsubmittedCancellation
 from .safe_open import open_nofollow
 from .stitching import StitchInput
 from .store import Store
@@ -39,6 +40,11 @@ MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
 MAX_POSE_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+CHARACTER_UPLOAD_FALLBACK_BYTES = {
+    "character_mesh": 30 * 1024 * 1024,
+    "character_image": 16 * 1024 * 1024,
+}
+UPLOAD_POLICY_TIMEOUT_SECONDS = 5
 ROBOTS = frozenset({"unitree_g1"})
 ROBOT_EXPORT_FPS = frozenset({24, 30, 60})
 
@@ -70,6 +76,10 @@ class TtmGenerationArgs(TypedDict):
     character_id: str
     model: NotRequired[TtmJobModelType]
     fast: NotRequired[bool]
+
+
+class _UploadSizeError(ValueError):
+    pass
 
 
 class Operations:
@@ -361,6 +371,8 @@ class Operations:
     def read_input(self, filename, extensions, max_bytes=MAX_UPLOAD_BYTES):
         if self.input_directory is None:
             raise ValueError("Configure UTHANA_MCP_INPUT_DIR to enable local-file uploads")
+        mib = 1024 * 1024
+        limit_label = f"{max_bytes // mib} MiB" if max_bytes % mib == 0 else f"{max_bytes:,} bytes"
         try:
             path = Path(filename).expanduser().resolve(strict=True)
             if not path.is_relative_to(self.input_directory):
@@ -373,11 +385,15 @@ class Operations:
             fd = open_nofollow(path)
             with os.fdopen(fd, "rb") as f:
                 info = os.fstat(f.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
-                    raise ValueError(f"Upload must be a regular file no larger than {max_bytes // (1024 * 1024)} MiB")
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError(f"Upload must be a regular file no larger than {limit_label}")
+                if info.st_size > max_bytes:
+                    raise _UploadSizeError(f"Upload must be a regular file no larger than {limit_label}")
                 data = f.read(max_bytes + 1)
-            if not data or len(data) > max_bytes:
-                raise ValueError(f"Upload must contain 1 byte to {max_bytes // (1024 * 1024)} MiB")
+            if len(data) > max_bytes:
+                raise _UploadSizeError(f"Upload must contain 1 byte to {limit_label}")
+            if not data:
+                raise ValueError(f"Upload must contain 1 byte to {limit_label}")
         except (OSError, RuntimeError):
             raise ValueError(
                 "file_path must name a readable regular file inside UTHANA_MCP_INPUT_DIR on the MCP server"
@@ -411,6 +427,50 @@ class Operations:
             request_id, "video", args, lambda: self.api.video(filename, data, name, model, **options)
         )
 
+    async def _character_upload_limit(self, category: str) -> int | None:
+        try:
+            async with asyncio.timeout(UPLOAD_POLICY_TIMEOUT_SECONDS):
+                limit = await self.api.upload_limit(category)
+        except (APIError, TimeoutError):
+            limit = None
+        return min(limit, MAX_UPLOAD_BYTES) if limit is not None else None
+
+    async def _read_character_input(self, request_id, filename, extensions, category):
+        receipt = self.store.get_request(request_id)
+        if receipt["state"] != "not_found":
+            rejected_at = receipt["updated_at_unix"] if receipt["state"] == "rejected" else None
+            return (*self.read_input(filename, extensions), rejected_at)
+        policy_limit = await self._character_upload_limit(category)
+        limit = policy_limit if policy_limit is not None else CHARACTER_UPLOAD_FALLBACK_BYTES[category]
+        try:
+            return (*self.read_input(filename, extensions, limit), None)
+        except _UploadSizeError:
+            # Another process may have completed or prepared the request during the read.
+            if limit < MAX_UPLOAD_BYTES and self.store.get_request(request_id)["state"] != "not_found":
+                return (*self.read_input(filename, extensions), None)
+            if policy_limit is None:
+                raise ValueError(
+                    f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB "
+                    "limit applies until policy lookup succeeds. Retry later or choose a smaller file."
+                ) from None
+            raise
+
+    async def _check_claimed_character_upload(self, upload_category, size):
+        # An existing receipt must pass the fingerprint check before a new upload can be attempted.
+        try:
+            limit = await self._character_upload_limit(upload_category)
+        except asyncio.CancelledError:
+            raise UnsubmittedCancellation("Upload policy lookup was cancelled before submission.") from None
+        if limit is None:
+            category = "upload_policy_unavailable"
+            limit = CHARACTER_UPLOAD_FALLBACK_BYTES[upload_category]
+            message = f"The organization limit is unavailable. A temporary {limit // (1024 * 1024)} MiB limit applies."
+        else:
+            category = "character_file"
+            message = f"The file exceeds the current upload limit of {limit:,} bytes."
+        if size > limit:
+            raise APIError(message, category=category, outcome="rejected")
+
     async def upload_character(
         self,
         request_id,
@@ -429,7 +489,9 @@ class Operations:
             raise ValueError("auto_rig, front_facing, and include_fingers must be booleans")
         if rerig_target not in (None, "r15", "ue5"):
             raise ValueError("Choose rerig_target r15 or ue5, or omit it to keep the original skeleton")
-        filename, data, digest = self.read_input(file_path, {".fbx", ".glb"}, 30 * 1024 * 1024)
+        filename, data, digest, rejected_at = await self._read_character_input(
+            request_id, file_path, {".fbx", ".glb"}, "character_mesh"
+        )
         args = {"content_sha256": digest, "filename": filename, "name": name, "auto_rig": auto_rig}
 
         # Omit new default options from the fingerprint so pre-expansion receipts still replay.
@@ -441,6 +503,8 @@ class Operations:
             args["rerig_target"] = rerig_target
 
         async def invoke():
+            if rejected_at is not None:
+                await self._check_claimed_character_upload("character_mesh", len(data))
             self.store.record_progress(
                 request_id,
                 "upload_character",
@@ -455,13 +519,16 @@ class Operations:
                 filename, data, name, auto_rig, front_facing, include_fingers, rerig_target
             )
 
-        return await self.store.mutation(request_id, "upload_character", args, invoke)
+        return await self.store.mutation(request_id, "upload_character", args, invoke, expected_rejected_at=rejected_at)
 
     async def create_character_from_image(self, request_id, file_path, name, include_fingers=True):
         text(name)
         if not isinstance(include_fingers, bool):
             raise ValueError("include_fingers must be a boolean")
-        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg"}, 16 * 1024 * 1024)
+
+        filename, data, digest, rejected_at = await self._read_character_input(
+            request_id, file_path, {".png", ".jpg", ".jpeg"}, "character_image"
+        )
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -484,6 +551,8 @@ class Operations:
             # creating a second preview/character. Unknown outcomes remain blocked.
             prepared = self.store.get_request(request_id).get("progress")
             if prepared is None:
+                if rejected_at is not None:
+                    await self._check_claimed_character_upload("character_image", len(data))
                 prepared = await self.api.prepare_character_image(filename, data)
                 self.store.record_progress(request_id, "character_from_image", prepared)
             result = await self.api.finalize_character_image(prepared, name, include_fingers)
@@ -495,7 +564,9 @@ class Operations:
                 "stage": "character_created",
             }
 
-        return await self.store.mutation(request_id, "character_from_image", args, invoke)
+        return await self.store.mutation(
+            request_id, "character_from_image", args, invoke, expected_rejected_at=rejected_at
+        )
 
     async def preview_character_from_prompt(self, request_id, prompt):
         text(prompt, 1000)

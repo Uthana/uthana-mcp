@@ -184,7 +184,7 @@ OPERATIONS = [
         models=["autorig"],
         limits=[
             "FBX or GLB",
-            "Up to 30 MiB",
+            "Size limit set by your organization",
             "Auto-rigging a mesh without a rig is priced; uploading a rigged character, including re-rigging its skeleton, is free",
         ],
         docs=f"{DOCS}/capabilities/auto-rig-and-upload-character",
@@ -197,7 +197,10 @@ OPERATIONS = [
         summary="Generate a rigged character from one image, or preview prompt images and finalize one.",
         tools=["create_character_from_image", "preview_character_from_prompt", "create_character_from_prompt"],
         models=["character-gen-1.0"],
-        limits=["PNG or JPEG, up to 16 MiB and 16 megapixels", "A prompt preview can be finalized once"],
+        limits=[
+            "PNG or JPEG, within your organization's size limit and up to 16 megapixels",
+            "A prompt preview can be finalized once",
+        ],
         docs=f"{DOCS}/capabilities/auto-rig-and-add-character",
         access=PRICED,
     ),

@@ -27,6 +27,9 @@ def apng():
 
 
 class FakeAPI:
+    async def upload_limit(self, category: str) -> int | None:
+        return {"character_mesh": 30 * 1024 * 1024, "character_image": 8 * 1024 * 1024}.get(category)
+
     scope = "offline_test_identity"
 
     def __init__(self):

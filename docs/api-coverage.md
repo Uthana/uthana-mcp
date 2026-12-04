@@ -12,7 +12,7 @@ Agents can ask the server directly: `get_capabilities` and the `uthana://capabil
 | Text-to-motion V1 | Not a tool by design; listed as `platform_only` | Offered in the web app and API; use V2 or V3 here |
 | Locomotion | Styles and cycle generation | Duration follows strides |
 | Character upload / auto-rig | FBX/GLB and warning results | Synchronous; recovery may require catalog inspection |
-| Character from image | Image preparation and generation | PNG/JPEG, 16 MiB, 16 megapixels, one frame |
+| Character from image | Image preparation and generation | PNG/JPEG, organization upload limit, 16 megapixels, one frame |
 | Character from prompt | Preview images, then finalize one preview | A preview can be finalized by only one request ID |
 | Existing-motion loop | Simplified loop preview API | Contract may change |
 | Two-clip stitching | `stitch` accepts two flat motion steps with server sampling and alignment | Requires the flat-contract backend and Python client 0.8.0; see [stitching](stitching.md) |
