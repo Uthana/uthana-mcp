@@ -18,6 +18,10 @@ from .fingerprints import fingerprint, matches
 from .validation import identifier
 
 REJECTED_UPLOAD_ACTIONS = {
+    "pose_input": (
+        "Retry unchanged inputs with the same request ID. "
+        "Use a new request ID if you change the image, motion name, or character."
+    ),
     "character_file": "Choose a smaller file and use a new request ID.",
     "upload_policy_unavailable": (
         "Retry the original file later with the same request ID, or use a new request ID for a smaller file."

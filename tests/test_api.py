@@ -1,4 +1,6 @@
 import json
+from email import policy
+from email.parser import BytesParser
 
 import httpx
 import pytest
@@ -584,3 +586,67 @@ def test_failed_pose_identifies_missing_person_without_exposing_provider_details
     assert normalized["state"] == "failed"
     assert "visible person" in normalized["next_action"]
     assert "/private/" not in str(normalized)
+
+
+async def test_image_pose_multipart_and_job_receipt() -> None:
+    content = b"\x89PNG\r\n\x1a\n\xff\x00fixture"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST" and request.url.path == "/graphql"
+        header = f"Content-Type: {request.headers['content-type']}\r\n\r\n".encode()
+        parts = {
+            part.get_param("name", header="content-disposition"): part
+            for part in BytesParser(policy=policy.default).parsebytes(header + request.content).iter_parts()
+        }
+        operation = json.loads(parts["operations"].get_payload(decode=True))
+        assert (
+            "create_image_to_pose(file: $file, motion_name: $name, character_id: $character, request_id: $request)"
+            in (" ".join(operation["query"].split()))
+        )
+        assert operation["variables"] == {"file": None, "name": "Wave", "character": "char1", "request": "pose1"}
+        assert json.loads(parts["map"].get_payload(decode=True)) == {"0": ["variables.file"]}
+        assert parts["0"].get_filename() == "pose.png"
+        assert parts["0"].get_payload(decode=True) == content
+        return httpx.Response(200, json={"data": {"create_image_to_pose": {"job": {"id": "job1", "status": "READY"}}}})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        result = await api.image_pose(
+            filename="pose.png", content=content, name="Wave", character_id="char1", request_id="pose1"
+        )
+        assert result == {
+            "job_id": "job1",
+            "provider_status": "READY",
+            "character_id": "char1",
+            "model": "image-to-pose-1.0",
+        }
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("is_rejected", [True, False])
+async def test_image_pose_submission_outcome(is_rejected: bool) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if not is_rejected:
+            raise httpx.ReadTimeout("response lost", request=request)
+        field = "create_image_to_pose"
+        return httpx.Response(
+            200,
+            json={
+                "data": {field: None},
+                "errors": [{"type": "PoseImageError", "message": "Invalid image.", "path": [field]}],
+            },
+        )
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        if is_rejected:
+            assert (failure.value.category, failure.value.outcome) == ("pose_input", "rejected")
+        else:
+            assert failure.value.outcome == "unknown"
+    finally:
+        await api.close()
