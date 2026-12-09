@@ -227,7 +227,8 @@ def create_server(
         mime_type="text/markdown",
     )
     def workflow() -> str:
-        return f"Active API environment: {domain}.\n\n" + files("uthana_mcp").joinpath("WORKFLOW.md").read_text()
+        guide = files("uthana_mcp").joinpath("WORKFLOW.md").read_text(encoding="utf-8")
+        return f"Active API environment: {domain}.\n\n{guide}"
 
     transport = "hosted" if http_settings else "local_stdio"
 
