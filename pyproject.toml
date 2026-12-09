@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uthana-mcp"
-version = "0.5.3"
+version = "0.5.4"
 readme = "README.md"
 description = "MCP connector for Uthana motion and character workflows"
 license = "Apache-2.0 AND LicenseRef-Uthana-Tar-Demo-1.0"

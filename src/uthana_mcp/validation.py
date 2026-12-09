@@ -49,6 +49,7 @@ def normalize_job(job: dict) -> dict:
     if not isinstance(status, str):
         raise ValueError("Job response is missing its status")
     result = object_value(job.get("result"))
+    failure = result.get("exc") if isinstance(result, dict) else None
     # Unwrap only known job envelopes; never mistake arbitrary nested character IDs for motions.
     for _ in range(4):
         if isinstance(result, dict) and "result" in result:
@@ -66,6 +67,16 @@ def normalize_job(job: dict) -> dict:
         state = "failed"
     elif status == "FINISHED":
         state = "complete" if motion_id else "unresolved"
+    next_action = "Inspect the existing job; do not regenerate" if state == "unresolved" else None
+    if (
+        status == "FAILED"
+        and isinstance(failure, str)
+        and "PoseImageError" in failure
+        and "No person detected" in failure
+    ):
+        next_action = (
+            "No person was detected. Choose an image with a visible person and submit it with a new request ID."
+        )
     return {
         "job_id": job_id,
         "provider_status": status,
@@ -74,7 +85,7 @@ def normalize_job(job: dict) -> dict:
         "terminal": terminal,
         "poll_after_seconds": None if terminal else 15,
         "credits_used": None,
-        "next_action": "Inspect the existing job; do not regenerate" if state == "unresolved" else None,
+        "next_action": next_action,
     }
 
 
