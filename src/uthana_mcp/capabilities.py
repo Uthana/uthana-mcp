@@ -83,6 +83,9 @@ OPERATIONS = [
         limits=[
             "Backend rounds and clamps duration: 3.0 4-10 seconds (default 4); 3.0 Lite and 3.0 Mini 5-10 seconds (default 5), shorter requests raised to 5 seconds; estimates use the adjusted duration, the final charge the motion actually generated",
             "Prompt up to 1000 characters",
+            "Humanoid bipeds only; no quadrupeds, multi-legged creatures or other non-human bodies",
+            "No direct control of travel distance, crouch depth or foot planting",
+            "Strike direction (forehand or backhand, left or right) is not reliably followed; check the preview",
         ],
     ),
     _op(
@@ -246,7 +249,11 @@ OPERATIONS = [
         status="available",
         summary="Retargeted FBX, GLB or BVH with export options, or Unitree G1 joint trajectories as CSV.",
         tools=["check_download_allowed", "download_motion", "download_robot_motion"],
-        limits=["24, 30 or 60 fps", "Speed multiplier above 0 and at most 2"],
+        limits=[
+            "24, 30 or 60 fps",
+            "Speed multiplier above 0 and at most 2, for example to speed up an attack wind-up",
+            "torso_only gives an upper-body-only export",
+        ],
         docs=f"{DOCS}/capabilities/downloading-motion",
         access="Counts against monthly download seconds on legacy plans; free on pay-as-you-go. Hosted connections need the mcp:write scope.",
     ),
