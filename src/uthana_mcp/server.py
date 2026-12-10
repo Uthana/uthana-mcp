@@ -491,7 +491,7 @@ def create_server(
         ],
         name: Annotated[Name, Field(description="Name for the new motion or character, 1-200 characters.")],
     ) -> dict[str, Any]:
-        "Save a selected interval as a new motion with looping off. Uses native frames, rounded boundaries, and an inclusive end. Retains the source."
+        "Save a selected interval as a new motion with looping off, for example to cut to the anticipation, contact, or recovery portion of an attack. Uses native frames, rounded boundaries, and an inclusive end. Retains the source."
         return await ops().trim(request_id, motion_id, start_seconds, end_seconds, name)
 
     @tool(annotations=READ)
@@ -1064,12 +1064,14 @@ def create_server(
         speed_multiplier: Annotated[
             Annotated[float, Field(gt=0, le=2, strict=True)],
             Field(
-                description="Export playback speed, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected."
+                description="Export playback speed, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected. Use it to speed up or slow down timing, for example a faster attack wind-up."
             ),
         ] = 1.0,
         torso_only: Annotated[
             Annotated[bool, Field(strict=True)],
-            Field(description="Freeze pelvis/leg rotations to the skeleton T-pose; overrides in_place."),
+            Field(
+                description="Upper-body-only export: freeze pelvis/leg rotations to the skeleton T-pose; overrides in_place."
+            ),
         ] = False,
     ) -> dict[str, Any]:
         """Download an asset already retargeted to character_id. For Blender or an engine, keep include_mesh=true
