@@ -104,7 +104,9 @@ async def test_discovered_v3_schema_and_local_execution_match_backend_contract(t
     assert "untrusted backend data" in tools["upload_character"].description
 
 
-async def test_character_upload_alone_uses_360_second_timeout_and_requests_warning():
+async def test_character_upload_alone_uses_360_second_timeout_and_requests_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen = []
     warning = "Non-XYZ FBX pre-rotations may make downloaded motion incorrect."
 
@@ -134,6 +136,13 @@ async def test_character_upload_alone_uses_360_second_timeout_and_requests_warni
         return httpx.Response(200, json={"data": {"characters_paged": {"items": [], "next_cursor": None}}})
 
     api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    create_from_bytes = api.client.characters.create_from_bytes
+
+    async def check_upload_bound(filename: str, content: bytes, **kwargs: Any) -> Any:
+        assert kwargs["max_bytes"] == len(content)
+        return await create_from_bytes(filename, content, **kwargs)
+
+    monkeypatch.setattr(api.client.characters, "create_from_bytes", check_upload_bound)
     try:
         await api.characters()
         result = await api.upload_character("rig.fbx", b"offline fixture", "Rig", False)
@@ -205,6 +214,14 @@ async def test_completed_upload_retains_warning_without_network_after_restart(tm
 
     def respond(request):
         calls.append(request)
+        if request.headers["content-type"] == "application/json":
+            assert json.loads(request.content)["query"] == "query { org { upload_limits } }"
+            return httpx.Response(
+                200,
+                json={
+                    "data": {"org": {"upload_limits": [{"category": "character_mesh", "max_bytes": 50 * 1024 * 1024}]}}
+                },
+            )
         return httpx.Response(
             200,
             json={"data": {"create_character": {"character": {"id": "character1"}, "message": warning}}},
@@ -218,13 +235,14 @@ async def test_completed_upload_retains_warning_without_network_after_restart(tm
     try:
         ops = Operations(api, tmp_path / "state", inputs)
         original = await ops.upload_character("upload", str(selected), "Rig")
+        assert len(calls) == 2
         restarted = Operations(api, tmp_path / "state", inputs)
         replay = await restarted.upload_character("upload", str(selected), "Rig")
         recovered = restarted.recover_request("upload")
         assert original["compatibility_warning"] == warning
         assert replay["compatibility_warning"] == warning and replay["replayed"]
         assert recovered["result"]["compatibility_warning"] == warning
-        assert len(calls) == 1
+        assert len(calls) == 2
     finally:
         await api.close()
 

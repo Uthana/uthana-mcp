@@ -303,7 +303,7 @@ class UthanaAPI:
         )
         return {"motion_id": identifier(motion["id"])}
 
-    async def video_upload_limit(self) -> int | None:
+    async def upload_limit(self, category: str) -> int | None:
         # Read the public field directly so this works with the currently published SDK.
         policies: object = await self._call(
             self.client._graphql, "query { org { upload_limits } }", path="org.upload_limits", read_only=True
@@ -311,14 +311,17 @@ class UthanaAPI:
         if policies is None:
             return None
         if not isinstance(policies, list):
-            raise APIError("Video upload limit unavailable", outcome="not_applicable")
+            raise APIError("Organization upload limits unavailable", outcome="not_applicable")
         for policy in policies:
-            if isinstance(policy, dict) and policy.get("category") == "video":
+            if isinstance(policy, dict) and policy.get("category") == category:
                 limit = policy.get("max_bytes")
                 if limit is None or (type(limit) is int and limit > 0):
                     return limit
-                raise APIError("Invalid video upload limit", outcome="not_applicable")
+                raise APIError("Invalid organization upload limit", outcome="not_applicable")
         return None
+
+    async def video_upload_limit(self) -> int | None:
+        return await self.upload_limit("video")
 
     async def video(self, filename, content, name, model, *, trim=None):
         try:
@@ -385,6 +388,7 @@ class UthanaAPI:
             front_facing=front_facing,
             include_fingers=include_fingers,
             rerig_target=rerig_target,
+            max_bytes=len(content),
             timeout=httpx.Timeout(360, connect=15),
             mutation_field="create_character",
         )
@@ -397,11 +401,13 @@ class UthanaAPI:
         }
 
     async def prepare_character_image(self, filename, content):
+        # The operation already checks the organization and MCP transport limits.
+        # Bound the SDK snapshot to this validated payload, which may exceed 16 MiB.
         result = await self._call(
             self.client.characters.prepare_from_image_bytes,
             filename,
             content,
-            max_bytes=16 * 1024 * 1024,
+            max_bytes=len(content),
             timeout=httpx.Timeout(360, connect=15),
             mutation_field="create_image_from_image",
         )

@@ -1,6 +1,7 @@
 """Redacted upstream errors with conservative submission outcomes."""
 
 import asyncio
+import re
 
 
 class UnsubmittedCancellation(asyncio.CancelledError):
@@ -49,6 +50,12 @@ REJECTIONS = {
     "UserAccessRequired": ("permission", "Uthana rejected access to the requested asset."),
     "RegionRestricted": ("region", "Uthana rejected this model for the account's region."),
     "InsufficientBalance": ("balance", "Uthana rejected this request because the account has insufficient balance."),
+}
+
+
+CHARACTER_UPLOAD_PURPOSES = {
+    "create_character": "character upload",
+    "create_image_from_image": "character image upload",
 }
 
 
@@ -125,6 +132,26 @@ def graphql_error(result, mutation_field=None, *, read_only=False, resource=None
         return read_error(category)
     data = result.get("data")
     no_success = data is None or isinstance(data, dict) and all(value is None for value in data.values())
+    purpose = CHARACTER_UPLOAD_PURPOSES.get(mutation_field)
+    if purpose and data in (None, {}, {mutation_field: None}) and isinstance(errors, list) and len(errors) == 1:
+        error = errors[0]
+        # This resolver error is raised by the bounded read before storing or processing the upload.
+        if (
+            isinstance(error, dict)
+            and error.get("type") == "ValueError"
+            and error.get("path") == [mutation_field]
+            and re.fullmatch(
+                rf"File is too large for {purpose}(?: \([0-9,]+\.[0-9]{{2}} MiB\))?\."
+                r" Upload a file of [0-9]+(?:\.[0-9]+)? MiB or less\.",
+                str(error.get("message", "")),
+                flags=re.IGNORECASE,
+            )
+        ):
+            return APIError(
+                "The file exceeds the organization's upload limit. Choose a smaller file.",
+                category="character_file",
+                outcome="rejected",
+            )
     if mutation_field and no_success and recognized and all(error.get("path") == [mutation_field] for error in errors):
         rejection_category, message = REJECTIONS[errors[0]["type"]]
         return APIError(message, category=rejection_category, outcome="rejected")
