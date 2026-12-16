@@ -524,9 +524,7 @@ def create_server(
     async def generate_pose_from_image(
         request_id: Annotated[
             Id,
-            Field(
-                description="Durable request ID. Reuse it with the same image, name and character to recover the job."
-            ),
+            Field(description="Durable request ID. Identical calls replay a completed receipt."),
         ],
         file_path: Annotated[
             str, Field(description="Path to a selected PNG, JPEG or WebP under UTHANA_MCP_INPUT_DIR.")
@@ -538,6 +536,8 @@ def create_server(
     ) -> dict[str, Any]:
         """Submit one selected PNG, JPEG or WebP (20 MiB, 20 MP) for a saved static pose.
         Costs $0.025 on success. Poll get_job, then download for the selected character.
+        If interrupted, check get_request_status with the original request ID. If pending or unknown,
+        replay is blocked. Use list_jobs(method="ImageToPose") to find the original job. Do not resubmit.
         """
         return await ops().image_pose(request_id=request_id, file_path=file_path, name=name, character_id=character_id)
 
