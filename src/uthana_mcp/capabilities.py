@@ -105,6 +105,17 @@ OPERATIONS = [
         docs=f"{DOCS}/capabilities/text-to-motion",
     ),
     _op(
+        "image_to_pose",
+        "Image to pose",
+        status="available",
+        tools=["generate_pose_from_image", "get_job"],
+        limits=["One still PNG, JPEG or WebP up to 20 MiB and 20 megapixels"],
+        docs=f"{DOCS}/capabilities/image-to-pose",
+        access=PRICED,
+        summary="Save a single human pose for a character. Returns a job ID. $0.025 per successful pose.",
+        models=["image-to-pose-1.0"],
+    ),
+    _op(
         "video_to_motion",
         "Video-to-motion 2.0 / 2.1 / 3.0",
         status="available",

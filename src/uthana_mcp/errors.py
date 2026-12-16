@@ -36,6 +36,7 @@ class APIError(RuntimeError):
 
 
 REJECTIONS = {
+    "PoseImageError": ("pose_input", "Check the image, motion name, character and request ID before submitting."),
     "VideoTrimValidationError": ("video_trim", "Choose a nonempty clip range within the source video."),
     "VideoPreparationBusy": ("rate_limit", "Video preparation is busy. Try again shortly."),
     "JobLimitExceeded": (

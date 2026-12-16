@@ -38,6 +38,7 @@ from .validation import (
 
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
+MAX_POSE_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 CHARACTER_UPLOAD_FALLBACK_BYTES = {
     "character_mesh": 30 * 1024 * 1024,
@@ -398,6 +399,21 @@ class Operations:
                 "file_path must name a readable regular file inside UTHANA_MCP_INPUT_DIR on the MCP server"
             ) from None
         return path.name, data, hashlib.sha256(data).hexdigest()
+
+    async def image_pose(self, *, request_id: str, file_path: str, name: str, character_id: str) -> dict:
+        """Fingerprint selected bytes and recover the original job on replay."""
+        name = text(name)
+        target = identifier(character_id)
+        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg", ".webp"}, MAX_POSE_IMAGE_BYTES)
+        args = {"content_sha256": digest, "name": name, "character_id": target}
+        return await self.store.mutation(
+            request_id,
+            "image_pose",
+            args,
+            lambda: self.api.image_pose(
+                filename=filename, content=data, name=name, character_id=target, request_id=request_id
+            ),
+        )
 
     async def video(self, request_id, file_path, name, model="video-to-motion-3.0", *, trim=None):
         text(name)

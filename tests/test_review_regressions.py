@@ -310,3 +310,28 @@ async def test_not_found_category_reaches_tool_error(tmp_path):
             await server.call_tool("get_motion", {"motion_id": "missing1"})
     finally:
         await api.close()
+
+
+async def test_rejected_pose_guides_request_id_reuse(tmp_path: Path) -> None:
+    path = tmp_path / "pose.png"
+    path.write_bytes(b"original")
+    api = FakeAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    args = {"request_id": "pose1", "file_path": str(path), "name": "Wave", "character_id": "char1"}
+    original_submit = api.image_pose
+
+    async def reject(**kwargs: object) -> dict:
+        raise APIError("Invalid pose input.", category="pose_input", outcome="rejected")
+
+    api.image_pose = reject
+    with pytest.raises(APIError) as failure:
+        await ops.image_pose(**args)
+    receipt = ops.recover_request("pose1")
+    assert receipt["state"] == "rejected"
+    guidance = receipt["next_action"]
+    assert guidance in str(failure.value)
+    assert "same request ID" in guidance and "new request ID" in guidance
+    api.image_pose = original_submit
+    with pytest.raises(ValueError, match="different arguments"):
+        await ops.image_pose(**{**args, "name": "Changed"})
+    assert (await ops.image_pose(**args))["job_id"]
