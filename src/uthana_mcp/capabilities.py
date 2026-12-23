@@ -85,7 +85,6 @@ OPERATIONS = [
             "Prompt up to 1000 characters",
             "Humanoid bipeds only; no quadrupeds, multi-legged creatures or other non-human bodies",
             "No direct control of travel distance, crouch depth or foot planting",
-            "Strike direction (forehand or backhand, left or right) is not reliably followed; check the preview",
         ],
     ),
     _op(
