@@ -152,7 +152,7 @@ class Store:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT operation,state,result FROM requests WHERE id=?", (request_id,)).fetchone()
-            if row is None or row[0] not in {"trim", "save", "loop", "stitch"} or row[1] != "complete":
+            if row is None or row[0] not in {"trim", "save", "loop", "stitch", "mirror"} or row[1] != "complete":
                 raise ValueError("Verification requires a completed native-edit receipt")
             result = json.loads(row[2])
             previous = result.get("previous_verification")

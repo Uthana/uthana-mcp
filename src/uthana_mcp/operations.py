@@ -307,7 +307,7 @@ class Operations:
         if status["state"] != "complete" or not isinstance(result, dict):
             return status
         status["result"] = {**result, "replayed": True}
-        if status["operation"] in {"trim", "save", "loop", "stitch"}:
+        if status["operation"] in {"trim", "save", "loop", "stitch", "mirror"}:
             status["result"] = self.recovered_saved(status["result"])
         if result.get("artifact_id"):
             try:
@@ -357,7 +357,7 @@ class Operations:
             errors.append("Result does not have its own bundle")
         if "expected_frame_count" in receipt:
             if saved["frame_count"] != receipt["expected_frame_count"] or saved["fps"] != original["fps"]:
-                errors.append("Saved trim timing disagrees with requested native frame interval")
+                errors.append("Saved motion timing disagrees with the expected native frames")
         return self.record_saved_verification(
             {
                 **result,
@@ -719,6 +719,35 @@ class Operations:
             }
 
         receipt = await self.store.mutation(request_id, "loop", args, invoke)
+        return await self.verify_saved(receipt)
+
+    async def mirror(self, request_id, motion_id, name=None):
+        identifier(motion_id)
+        if name is not None:
+            text(name)
+        completed = self.store.completed(request_id, "mirror")
+        source = completed["source"] if completed else await self.api.motion(motion_id)
+        args = {
+            "motion_id": motion_id,
+            "name": name,
+            "source_bundle_id": source["bundle_id"],
+            "source_bundle_sha256": source["bundle_sha256"],
+        }
+        if completed:
+            return self.recovered_saved(self.store.replay(request_id, "mirror", args))
+
+        async def invoke():
+            result = await self.api.mirror(motion_id, name)
+            return {
+                **result,
+                "source_motion_id": motion_id,
+                "source": source,
+                "mirrored": True,
+                "expected_frame_count": source["frame_count"],
+                "review_status": "unreviewed",
+            }
+
+        receipt = await self.store.mutation(request_id, "mirror", args, invoke)
         return await self.verify_saved(receipt)
 
     async def stitch(self, request_id: str, options: object) -> dict:
