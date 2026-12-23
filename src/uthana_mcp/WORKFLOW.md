@@ -38,14 +38,19 @@ Each call reads one page of 1-100 items, without loading the full catalog or sto
 
 ## Generate and review
 
-Preserve the requested action and respect a chosen model. Otherwise, start with text-to-motion V3 (TTM V3), `generate_motion`, unless the request clearly favors a fast basic motion or the specialized locomotion tool. Choose by motion complexity and intended use, not by the number of verbs in the prompt:
+Preserve the requested action and respect a chosen model. Otherwise choose the tool by what the user needs, reading every row below before choosing; no single tool is the default for everything. Text-to-motion is not the route for travel: a walk, jog, or run cycle goes to `generate_locomotion` even when the user phrases it as a prompt. When two tools could fit, say which you chose and why. Choose by motion type and intended use, not by the number of verbs in the prompt:
 
 | User need | Starting point | Expected inference time |
 | --- | --- | --- |
-| General motion generation, compound actions, or a requested performance style or expressive quality | TTM V3, `generate_motion` | About 2-4 minutes for Text-to-Motion 3.0, about 1 minute for 3.0 Lite or 3.0 Mini |
+| Any walk, jog, or run cycle: a single cycle, a directional set (8 directions = 8 calls with `travel_angle`), game-controller or NPC locomotion, or a styled gait (zombie, elderly, wounded, crouching, armed, and about 100 more) | `generate_locomotion`; pick a style from `list_locomotion_styles`; set walk versus run with `move_speed` | Depends on the request; returns a motion ID directly |
+| General motion generation, compound actions, gestures, idles, or a requested performance style or expressive quality | TTM V3, `generate_motion` | About 2-4 minutes for Text-to-Motion 3.0, about 1 minute for 3.0 Lite or 3.0 Mini |
 | Acrobatics or inverted motion, including a cartwheel or flip, even when described as one action | TTM V3, `generate_motion` | About 2-4 minutes for Text-to-Motion 3.0, about 1 minute for 3.0 Lite or 3.0 Mini |
-| A quick placeholder, previsualization (previz), or a basic walk, turn, run, or jump where speed matters more than detail | Text-to-motion V2 (TTM V2), `generate_motion_v2` | Around 5 seconds |
-| A straightforward loopable walk/run cycle using an available locomotion style | `generate_locomotion`; select a style from `list_locomotion_styles` | Depends on the request; no fixed estimate here |
+| A quick placeholder, previsualization (previz), or a basic one-off turn or jump where speed matters more than detail | Text-to-motion V2 (TTM V2), `generate_motion_v2` | Around 5 seconds |
+| Motion that exists on video, including video from a video-generation model | `generate_motion_from_video` | Returns a job; poll `get_job` |
+| A looping idle or other non-travel loop | `generate_motion`, then `create_looped_motion` | As above, plus the loop call |
+| An unrigged character mesh that needs a skeleton | `upload_character` with `auto_rig=true` | Typically 30-60 seconds |
+
+A locomotion set for a game character controller is usually: an idle (`generate_motion`, then `create_looped_motion`), walk and run cycles from `generate_locomotion` at two `move_speed` values across the directions the controller needs, all in one `style_id` on the same character, and optional transitions with `stitch`. Path-following locomotion is planned and not available; for a character that walks somewhere and then acts, use `generate_motion`.
 
 `generate_motion` defaults to Text-to-Motion 3.0 (`text-to-motion-3.0`, $0.10 per second, 4-10 seconds, default 4) unless a model is specified. The Uthana web app defaults to 3.0 Lite, and direct API requests require a model. `model` also accepts 3.0 Lite (`text-to-motion-3.0-lite`, $0.10 per second) and 3.0 Mini (`text-to-motion-3.0-mini`, $0.075 per second); both default to 5 seconds. The backend rounds explicit durations to whole seconds and clamps them to the model's range. Lite and Mini support requested durations of 5-10 seconds; shorter requests are raised to 5 seconds rather than rejected. Estimates use the adjusted duration; the final charge is based on the motion actually generated.
 
