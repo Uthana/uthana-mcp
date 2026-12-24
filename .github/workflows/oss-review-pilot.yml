@@ -1,0 +1,14 @@
+name: OSS review pilot
+on:
+  push:
+    branches: [spark/shared-oss-review-pilot]
+permissions: {}
+jobs:
+  review:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/shared-oss-api-review.yml
+    secrets:
+      review_api_key: ${{ secrets.OPENAI_OSS_REVIEW_API_KEY }}
