@@ -1,0 +1,40 @@
+name: Shared OSS API review
+
+on:
+  workflow_call:
+    secrets:
+      review_api_key:
+        required: false
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      !github.event.repository.private &&
+      contains(fromJSON('["Uthana/uthana-mcp", "Uthana/uthana-js-client", "Uthana/uthana-python-client"]'), github.repository)
+    concurrency:
+      group: oss-api-review-${{ github.event.issue.number || github.event.pull_request.number || 'main' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: .github/oss-review
+          sparse-checkout-cone-mode: false
+      - name: Check review policy
+        if: github.event_name == 'issue_comment'
+        run: python3 -m unittest discover -s .github/oss-review -q
+      - name: Run review or update its status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ github.event_name == 'issue_comment' && github.event.comment.body == '/codex review' && secrets.review_api_key || '' }}
+        run: python3 -I .github/oss-review/review.py
