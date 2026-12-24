@@ -29,6 +29,7 @@ class ScopeTests(unittest.TestCase):
             ("capabilities", '_op(tools=["old"])', '_op(tools=["new"])'),
             ("server", 'def f(): return "a"', 'def f(): return "b"'),
             ("server", "x = 1", "x = 1  # noqa"),
+            ("api", "import os  # explanation", "import os  # explanation # noqa: F401"),
             ("server", "x = 1", "x = 1  # type: ignore"),
         ):
             with self.subTest(module=module, before=before):

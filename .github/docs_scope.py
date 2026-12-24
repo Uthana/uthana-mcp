@@ -9,9 +9,7 @@ import tokenize
 from pathlib import PurePosixPath
 
 PACKAGE = PurePosixPath("src/uthana_mcp")
-DIRECTIVE = re.compile(
-    r"^#\s*(?:!|.*?coding[:=]|type:|noqa|pragma:|fmt:|isort:|ruff:|flake8:|pylint:|pyright:|ci:)", re.I
-)
+DIRECTIVE = re.compile(r"coding[:=]|#\s*(?:!|type:|noqa|pragma:|fmt:|isort:|ruff:|flake8:|pylint:|pyright:|ci:)", re.I)
 
 
 def literal(node: ast.AST) -> bool:
@@ -23,7 +21,7 @@ def normalized(source: bytes, path: PurePosixPath) -> tuple[str, list[tuple[int,
     directives = [
         (token.start[0], token.string)
         for token in tokenize.generate_tokens(io.StringIO(text).readline)
-        if token.type == tokenize.COMMENT and DIRECTIVE.match(token.string)
+        if token.type == tokenize.COMMENT and DIRECTIVE.search(token.string)
     ]
     tree = ast.parse(text, type_comments=True)
     for node in ast.walk(tree):
