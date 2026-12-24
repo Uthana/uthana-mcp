@@ -32,6 +32,8 @@ OUTPUT_LIMIT_TOKENS = 8_000
 MAX_FINDINGS_PER_REVIEW = 20
 MAX_TRACKED_FINDINGS = 20
 MAX_TEXT_CHARACTERS = 700
+COMMENT_LIMIT_CHARACTERS = 60_000
+GITHUB_COMPARE_FILE_LIMIT = 300
 SEVERITIES = {"high": ("Must fix", "🔴"), "medium": ("Should fix", "🟡"), "low": ("If you have time", "🔵")}
 
 
@@ -94,6 +96,8 @@ def pages(endpoint: str) -> list[dict[str, object]]:
 
 def pr_data(repo: str, number: int) -> dict[str, object]:
     pr = obj(github(f"repos/{repo}/pulls/{number}"))
+    if pr.get("state") != "open":
+        return pr
     base = obj(pr["base"])
     ref = quote(str(base["ref"]), safe="")
     target = obj(github(f"repos/{repo}/git/ref/heads/{ref}"))
@@ -175,7 +179,10 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
                 )
             )
     lines.append("Review covers the public change and supplied repository context. CI and merge approval are separate.")
-    return "\n".join(lines)
+    body = "\n".join(lines)
+    if len(body) > COMMENT_LIMIT_CHARACTERS:
+        raise ValueError("The review report exceeded the GitHub comment size limit.")
+    return body
 
 
 def source(repo: str, sha: str, path: str) -> str | None:
@@ -199,7 +206,7 @@ def source(repo: str, sha: str, path: str) -> str | None:
 def comparison(repo: str, *, base: str, head: str) -> dict[str, str]:
     value = obj(github(f"repos/{repo}/compare/{base}...{head}?per_page=1"))
     files = objects(value.get("files"))
-    if len(files) >= 300:
+    if len(files) >= GITHUB_COMPARE_FILE_LIMIT:
         raise ValueError("The GitHub comparison may be incomplete. Review this change manually.")
     patches = {str(item["filename"]): str(item["patch"]) for item in files if isinstance(item.get("patch"), str)}
     if not patches or sum(len(patch.encode()) for patch in patches.values()) > DIFF_LIMIT_BYTES:
@@ -363,19 +370,16 @@ def react(repo: str, comment: int, content: str) -> None:
     github(f"repos/{repo}/issues/comments/{comment}/reactions", method="POST", payload={"content": content})
 
 
-def mark_stale(repo: str, number: int) -> None:
-    if existing := report_comment(repo, number):
-        comment_id, report = existing
-        pr = pr_data(repo, number)
-        base, head = revisions(pr)
-        if report["stale"] or (report["base"], report["head"]) != (base, head) or pr.get("state") != "open":
-            if report["stale"]:
-                return
-            report["stale"] = True
-        body = display(repo, pr, report)
-        current = report_comment(repo, number)
-        if current and current[0] == comment_id and current[1]["request"] == report["request"]:
-            github(f"repos/{repo}/issues/comments/{comment_id}", method="PATCH", payload={"body": body})
+def refresh_status(repo: str, number: int, *, refresh_draft: bool = False) -> None:
+    if not (existing := report_comment(repo, number)):
+        return
+    comment_id, previous = existing
+    if previous["stale"]:
+        return
+    pr = pr_data(repo, number)
+    stale = (previous["base"], previous["head"]) != revisions(pr) or pr.get("state") != "open"
+    if (stale or refresh_draft) and report_comment(repo, number) == existing:
+        persist(repo, number, pr=pr, report={**previous, "stale": stale}, comment_id=comment_id)
 
 
 def run_review(repo: str, number: int, *, request_id: int | None) -> None:
@@ -409,6 +413,8 @@ def run_review(repo: str, number: int, *, request_id: int | None) -> None:
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         summary.write(body)
     if request_id is not None:
+        if report_comment(repo, number) != existing:
+            raise ValueError("The report changed during review. Recheck it before requesting another review.")
         persist(repo, number, pr=current, report=report, comment_id=comment_id)
         react(repo, request_id, "confused" if any(not item["resolved"] for item in report["findings"]) else "+1")
 
@@ -423,15 +429,18 @@ def resolve(repo: str, number: int, *, head: str, base: str, ids: set[int]) -> N
     comment_id, report = existing
     if report["stale"] or (report["base"], report["head"]) != (base, head):
         raise ValueError("Complete a review of the current revision before recording verified fixes.")
-    if not ids <= {finding["id"] for finding in report["findings"]}:
-        raise ValueError("Resolution names a finding ID absent from the current report.")
-    for finding in report["findings"]:
-        if finding["id"] in ids:
-            finding["resolved"] = head
+    earlier_ids = {finding["id"] for finding in report["findings"] if finding["head"] != head}
+    if not ids <= earlier_ids:
+        raise ValueError("Resolution requires finding IDs from an earlier revision in the current report.")
+    verified = [
+        Finding(**{**finding, "resolved": head}) if finding["id"] in ids else finding for finding in report["findings"]
+    ]
     current = pr_data(repo, number)
     if current.get("state") != "open" or revisions(current) != (base, head):
         raise ValueError("The PR changed while verifying findings. Recheck the current revision.")
-    persist(repo, number, pr=current, report=report, comment_id=comment_id)
+    if report_comment(repo, number) != existing:
+        raise ValueError("The review report changed while verifying findings. Recheck its finding IDs.")
+    persist(repo, number, pr=current, report={**report, "findings": verified}, comment_id=comment_id)
 
 
 def issue_request(repo: str, event: dict[str, object]) -> None:
@@ -468,10 +477,10 @@ def main() -> None:
     if name == "issue_comment":
         issue_request(repo, event)
     elif name == "pull_request_target":
-        mark_stale(repo, int(str(obj(event["pull_request"])["number"])))
+        refresh_status(repo, int(str(obj(event["pull_request"])["number"])), refresh_draft=True)
     elif name == "push":
         for pr in pages(f"repos/{repo}/pulls?state=open&base=main&per_page=100"):
-            mark_stale(repo, int(str(pr["number"])))
+            refresh_status(repo, int(str(pr["number"])))
 
 
 if __name__ == "__main__":
