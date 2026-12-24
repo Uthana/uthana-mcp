@@ -9,24 +9,43 @@ permissions:
   contents: read
 
 jobs:
-  package:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ['3.11', '3.12']
-    runs-on: ${{ matrix.os }}
-    defaults:
+  scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- .github; then
+            python3 -I .github/docs_scope.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
+          fi
+
+  linux:
+    name: package (ubuntu-latest, 3.11)
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: '3.11'
+    defaults: &defaults
       run:
         shell: bash
-    steps:
+    steps: &verify
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ env.PYTHON_VERSION }}
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Test scope selection
+        if: runner.os == 'Linux' && env.PYTHON_VERSION == '3.11'
+        run: python -m unittest discover -s .github -p 'test_docs_scope.py'
       - name: Check source and build package
         run: |
           uv sync --locked
@@ -34,7 +53,7 @@ jobs:
       - name: Install built wheel outside checkout and check protocol
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes --format requirements-txt --output-file "$RUNNER_TEMP/mcp-requirements.txt"
-          uv venv --python '${{ matrix.python }}' "$RUNNER_TEMP/mcp-clean"
+          uv venv --python '${{ env.PYTHON_VERSION }}' "$RUNNER_TEMP/mcp-clean"
           if [ -x "$RUNNER_TEMP/mcp-clean/bin/python" ]; then
             py="$RUNNER_TEMP/mcp-clean/bin/python"
             smoke="$RUNNER_TEMP/mcp-clean/bin/uthana-mcp-smoke"
@@ -46,3 +65,53 @@ jobs:
           uv pip install --refresh-package uthana --python "$py" -r "$RUNNER_TEMP/mcp-requirements.txt" dist/*.whl
           cd "$RUNNER_TEMP"
           env -u PYTHONPATH -u UTHANA_API_KEY "$smoke"
+
+  ubuntu-312:
+    name: package (ubuntu-latest, 3.12)
+    needs: scope
+    if: "!cancelled() && needs.scope.outputs.docs != 'true'"
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: '3.12'
+    defaults: *defaults
+    steps: *verify
+
+  macos-311:
+    name: package (macos-latest, 3.11)
+    needs: scope
+    if: "!cancelled() && needs.scope.outputs.docs != 'true'"
+    runs-on: macos-latest
+    env:
+      PYTHON_VERSION: '3.11'
+    defaults: *defaults
+    steps: *verify
+
+  macos-312:
+    name: package (macos-latest, 3.12)
+    needs: scope
+    if: "!cancelled() && needs.scope.outputs.docs != 'true'"
+    runs-on: macos-latest
+    env:
+      PYTHON_VERSION: '3.12'
+    defaults: *defaults
+    steps: *verify
+
+  windows-311:
+    name: package (windows-latest, 3.11)
+    needs: scope
+    if: "!cancelled() && needs.scope.outputs.docs != 'true'"
+    runs-on: windows-latest
+    env:
+      PYTHON_VERSION: '3.11'
+    defaults: *defaults
+    steps: *verify
+
+  windows-312:
+    name: package (windows-latest, 3.12)
+    needs: scope
+    if: "!cancelled() && needs.scope.outputs.docs != 'true'"
+    runs-on: windows-latest
+    env:
+      PYTHON_VERSION: '3.12'
+    defaults: *defaults
+    steps: *verify

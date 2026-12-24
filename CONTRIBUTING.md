@@ -31,3 +31,9 @@ uv publish --check-url https://pypi.org/simple/ --dry-run
 ```
 
 The clean build prevents old versions in `dist/` from being uploaded. Authorized local publication uses the same command without `--dry-run` and an API token supplied through `UV_PUBLISH_TOKEN`; GitHub publication uses OIDC instead.
+
+## Documentation checks
+
+Every pull request runs the full Ubuntu Python 3.11 package check, including coverage and an installed-wheel protocol smoke test. Changes confined to existing root or docs Markdown files, packaged WORKFLOW.md, Python comments, formatting, docstrings, literal server Field descriptions, and literal capability summaries or limits can skip the other five platform checks. Keep tool guidance accurate because clients use it at runtime.
+
+Changes to behavior, dependencies, tests, automation, file modes or the set of files retain the full platform matrix. Pushes to main always run the full matrix.
