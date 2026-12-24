@@ -36,4 +36,4 @@ The clean build prevents old versions in `dist/` from being uploaded. Authorized
 
 Every pull request runs the full Ubuntu Python 3.11 package check, including coverage and an installed-wheel protocol smoke test. Changes confined to existing root or docs Markdown files, packaged WORKFLOW.md, Python comments, formatting, docstrings, literal server Field descriptions, and literal capability summaries or limits can skip the other five platform checks. Keep tool guidance accurate because clients use it at runtime.
 
-Changes to behavior, dependencies, tests, automation, file modes or the set of files retain the full platform matrix. Pushes to main always run the full matrix.
+Only Python modules directly under `src/uthana_mcp/` qualify. Subpackages and any changes under `.github/` always use the full matrix, even alongside documentation edits. Changes to behavior, dependencies, tests, file modes or the set of files also retain the full platform matrix. Pushes to main always run the full matrix.

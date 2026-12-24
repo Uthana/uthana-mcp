@@ -47,6 +47,8 @@ class ScopeTests(unittest.TestCase):
         for diff in (
             b"",
             workflow + header + b"uv.lock\0",
+            workflow + header + b".github/workflows/verify.yml\0",
+            workflow + header + b"src/uthana_mcp/nested/server.py\0",
             workflow.replace(b"100644", b"100755"),
             workflow.replace(b" b M", b" b A"),
             header + b"tests/test_api.py\0",

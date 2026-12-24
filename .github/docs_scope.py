@@ -57,6 +57,7 @@ def docs_only(base: str, head: str) -> bool:
             return False
         if path == PACKAGE / "WORKFLOW.md" or (path.suffix == ".md" and str(path.parent) in {".", "docs"}):
             continue
+        # New subpackages need separate review before their metadata can be normalized.
         if path.parent != PACKAGE or path.suffix != ".py":
             return False
         if normalized(git("cat-file", "blob", old), path) != normalized(git("cat-file", "blob", new), path):
