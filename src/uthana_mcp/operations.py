@@ -9,6 +9,7 @@ import os
 import stat
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
@@ -37,6 +38,7 @@ from .validation import (
 )
 
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
+_POSE_IMAGE_WORKERS = ThreadPoolExecutor(max_workers=2)
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 CHARACTER_UPLOAD_FALLBACK_BYTES = {
@@ -399,12 +401,19 @@ class Operations:
             ) from None
         return path.name, data, hashlib.sha256(data).hexdigest()
 
+    def _read_pose_input(self, file_path: str) -> tuple[str, bytes, str]:
+        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg", ".webp"}, MAX_POSE_IMAGE_BYTES)
+        validate_pose_image(data)
+        return filename, data, digest
+
     async def image_pose(self, *, request_id: str, file_path: str, name: str, character_id: str) -> dict:
         """Fingerprint selected bytes and recover the original job on replay."""
         name = text(name)
         target = identifier(character_id)
-        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg", ".webp"}, MAX_POSE_IMAGE_BYTES)
-        validate_pose_image(data)
+        # Near-limit images can take over a second to decode. Bound concurrent decodes off the event loop.
+        filename, data, digest = await asyncio.get_running_loop().run_in_executor(
+            _POSE_IMAGE_WORKERS, self._read_pose_input, file_path
+        )
         args = {"content_sha256": digest, "name": name, "character_id": target}
         return await self.store.mutation(
             request_id,
