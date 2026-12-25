@@ -94,3 +94,6 @@ profile = "black"
 line_length = 120
 known_first_party = ["uthana_mcp"]
 known_third_party = ["uthana", "mcp", "httpx", "PIL", "pydantic", "pytest", "fakes", "platform_support", "dotenv"]
+
+[tool.uv.sources]
+uthana = { git = "https://github.com/Uthana/uthana-python-client.git", rev = "3b79a0349c64c99d0d40f115047f85eed0060530" }
