@@ -14,7 +14,7 @@ from typing import NotRequired, TypedDict
 
 import httpx
 from PIL import Image
-from uthana import TtmJobModelType
+from uthana import MAX_POSE_IMAGE_BYTES, TtmJobModelType, validate_pose_image
 from uthana.types import AssetOrder, AssetSource
 
 from .assets import AssetLifecycle
@@ -38,7 +38,6 @@ from .validation import (
 
 MAX_SHARE_WINDOW_SECONDS = 1_000_000_000
 
-MAX_POSE_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 CHARACTER_UPLOAD_FALLBACK_BYTES = {
     "character_mesh": 30 * 1024 * 1024,
@@ -405,6 +404,7 @@ class Operations:
         name = text(name)
         target = identifier(character_id)
         filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg", ".webp"}, MAX_POSE_IMAGE_BYTES)
+        validate_pose_image(data)
         args = {"content_sha256": digest, "name": name, "character_id": target}
         return await self.store.mutation(
             request_id,

@@ -331,7 +331,7 @@ async def test_not_found_category_reaches_tool_error(tmp_path):
 
 async def test_rejected_pose_guides_request_id_reuse(tmp_path: Path) -> None:
     path = tmp_path / "pose.png"
-    path.write_bytes(b"original")
+    Image.new("RGB", (8, 8)).save(path)
     api = FakeAPI()
     ops = Operations(api, tmp_path / "state", tmp_path)
     args = {"request_id": "pose1", "file_path": str(path), "name": "Wave", "character_id": "char1"}
@@ -351,4 +351,19 @@ async def test_rejected_pose_guides_request_id_reuse(tmp_path: Path) -> None:
     api.image_pose = original_submit
     with pytest.raises(ValueError, match="different arguments"):
         await ops.image_pose(**{**args, "name": "Changed"})
+    assert (await ops.image_pose(**args))["job_id"]
+
+
+async def test_invalid_pose_does_not_create_receipt(tmp_path: Path) -> None:
+    path = tmp_path / "pose.png"
+    path.write_bytes(b"invalid image")
+    api = FakeAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    args = {"request_id": "pose1", "file_path": str(path), "name": "Wave", "character_id": "char1"}
+
+    with pytest.raises(ValueError, match="readable PNG, JPEG, or WebP"):
+        await ops.image_pose(**args)
+    assert not api.calls
+
+    Image.new("RGB", (8, 8)).save(path)
     assert (await ops.image_pose(**args))["job_id"]
