@@ -36,7 +36,6 @@ class APIError(RuntimeError):
 
 
 REJECTIONS = {
-    "PoseImageError": ("pose_input", "Check the image, motion name, character and request ID before submitting."),
     "VideoTrimValidationError": ("video_trim", "Choose a nonempty clip range within the source video."),
     "VideoPreparationBusy": ("rate_limit", "Video preparation is busy. Try again shortly."),
     "JobLimitExceeded": (
@@ -51,6 +50,12 @@ REJECTIONS = {
     "UserAccessRequired": ("permission", "Uthana rejected access to the requested asset."),
     "RegionRestricted": ("region", "Uthana rejected this model for the account's region."),
     "InsufficientBalance": ("balance", "Uthana rejected this request because the account has insufficient balance."),
+}
+
+
+POSE_REJECTIONS = {
+    **REJECTIONS,
+    "PoseImageError": ("pose_input", "Check the image, motion name, character and request ID before submitting."),
 }
 
 
@@ -82,10 +87,11 @@ def read_error(category="graphql_error", *, http_status=None):
 
 def graphql_error(result, mutation_field=None, *, read_only=False, resource=None):
     errors = result.get("errors")
+    rejections = POSE_REJECTIONS if mutation_field == "create_image_to_pose" and not read_only else REJECTIONS
     recognized = (
         isinstance(errors, list)
         and bool(errors)
-        and all(isinstance(error, dict) and error.get("type") in REJECTIONS for error in errors)
+        and all(isinstance(error, dict) and error.get("type") in rejections for error in errors)
     )
     if (
         mutation_field == "create_video_to_motion"
@@ -108,7 +114,7 @@ def graphql_error(result, mutation_field=None, *, read_only=False, resource=None
                     category="video_length",
                     outcome="rejected",
                 )
-    categories = {REJECTIONS[error["type"]][0] for error in errors} if recognized else set()
+    categories = {rejections[error["type"]][0] for error in errors} if recognized else set()
     category = next(iter(categories)) if len(categories) == 1 else "graphql_error"
     if read_only:
         rows = errors if isinstance(errors, list) else []
@@ -130,7 +136,7 @@ def graphql_error(result, mutation_field=None, *, read_only=False, resource=None
 
         if rows and missing and all(missing_error(error) for error in rows):
             return read_error("not_found")
-        return read_error(category)
+        return read_error(category if category in READ_FAILURES else "graphql_error")
     data = result.get("data")
     no_success = data is None or isinstance(data, dict) and all(value is None for value in data.values())
     purpose = CHARACTER_UPLOAD_PURPOSES.get(mutation_field)
@@ -154,7 +160,7 @@ def graphql_error(result, mutation_field=None, *, read_only=False, resource=None
                 outcome="rejected",
             )
     if mutation_field and no_success and recognized and all(error.get("path") == [mutation_field] for error in errors):
-        rejection_category, message = REJECTIONS[errors[0]["type"]]
+        rejection_category, message = rejections[errors[0]["type"]]
         return APIError(message, category=rejection_category, outcome="rejected")
     if mutation_field == "create_character" and category == "graphql_error":
         rows = errors if isinstance(errors, list) else []

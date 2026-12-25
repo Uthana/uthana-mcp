@@ -47,6 +47,8 @@ async def test_observed_missing_resource_errors_are_not_outages(resource, kind, 
     "resource,kind,message,expected",
     [
         ("job", "TypeError", "another bug", "graphql_error"),
+        ("job", "PoseImageError", "private image diagnostic", "graphql_error"),
+        ("job", "VideoTrimValidationError", "private trim diagnostic", "graphql_error"),
         ("job", "LoginRequired", "login", "authentication"),
         ("motion", "LoginRequired", "login", "authentication"),
         ("job", "UserAccessRequired", "permission", "permission"),
@@ -57,6 +59,21 @@ def test_other_resource_failures_keep_their_category(resource, kind, message, ex
         {"data": {resource: None}, "errors": [{"type": kind, "message": message}]}, read_only=True, resource=resource
     )
     assert error.category == expected
+    assert error.outcome == "not_applicable"
+    assert "private" not in str(error)
+
+
+def test_pose_error_does_not_confirm_rejection_of_another_mutation() -> None:
+    field = "create_video_to_motion"
+    error = graphql_error(
+        {
+            "data": {field: None},
+            "errors": [{"type": "PoseImageError", "path": [field], "message": "private diagnostic"}],
+        },
+        field,
+    )
+    assert (error.category, error.outcome) == ("graphql_error", "unknown")
+    assert "private" not in str(error)
 
 
 async def test_preview_http_404_is_not_found():
