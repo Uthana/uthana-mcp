@@ -83,7 +83,7 @@ Read native timing with `get_motion`, then inspect frames before, during, and af
 
 ## Write prompts and make game clips
 
-- **One beat per clip for game use.** For a game attack, dodge, or reaction, ask for one action per clip and assemble sequences in the engine or with `stitch`. Two strikes and two returns packed into four seconds leave each beat too short to edit.
+- **One beat per clip for game use.** Ask for one action per clip and assemble sequences in the engine. If the user wants generated transitions between clips, `stitch` can incur a generation charge. Follow the pricing guidance above before calling it.
 - **Sides from the performer's body:** write "the character's left hand" or "from the character's right shoulder down to the left hip", never screen or camera directions.
 - **No exact numbers inside the clip:** distances in meters, timings within the clip ("hold for two seconds"), and crouch depth are not reliably followed. Set total length with the duration, and fix timing afterward with trimming and export speed.
 
