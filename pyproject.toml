@@ -29,6 +29,9 @@ dependencies = [
 ]
 
 
+[tool.uv.sources]
+uthana = { git = "https://github.com/Uthana/uthana-python-client", rev = "27e7a3cb236f323da322cd25cb4c535852928e83" }
+
 [dependency-groups]
 dev = [
     "pytest==9.1.1",

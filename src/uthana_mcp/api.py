@@ -303,6 +303,16 @@ class UthanaAPI:
         )
         return {"motion_id": identifier(motion["id"])}
 
+    async def mirror(self, motion_id, name):
+        motion = await self._call(
+            self.client.motions.mirror,
+            motion_id,
+            name,
+            timeout=httpx.Timeout(360, connect=15),
+            mutation_field="mirror_motion",
+        )
+        return {"motion_id": identifier(motion["id"])}
+
     async def upload_limit(self, category: str) -> int | None:
         # Read the public field directly so this works with the currently published SDK.
         policies: object = await self._call(
