@@ -250,7 +250,7 @@ OPERATIONS = [
         tools=["check_download_allowed", "download_motion", "download_robot_motion"],
         limits=[
             "24, 30 or 60 fps",
-            "Speed multiplier above 0 and at most 2, for example to speed up an attack wind-up",
+            "Clip-wide speed multiplier above 0 and at most 2",
             "torso_only gives an upper-body-only export",
         ],
         docs=f"{DOCS}/capabilities/downloading-motion",

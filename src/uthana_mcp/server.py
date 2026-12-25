@@ -1090,7 +1090,7 @@ def create_server(
         speed_multiplier: Annotated[
             Annotated[float, Field(gt=0, le=2, strict=True)],
             Field(
-                description="Export playback speed, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected. Use it to speed up or slow down timing, for example a faster attack wind-up."
+                description="Playback speed for the entire export, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected."
             ),
         ] = 1.0,
         torso_only: Annotated[

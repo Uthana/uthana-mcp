@@ -92,7 +92,7 @@ For a game clip such as a combat attack:
 1. Generate one action with `generate_motion` at 4 seconds, the Text-to-Motion 3.0 minimum.
 2. Read native timing with `get_motion`, then use `get_preview` and `get_preview_frame` to find the anticipation (wind-up), contact, and recovery frames.
 3. `trim_motion` to the portion the game needs, such as wind-up through recovery.
-4. `download_motion` with `speed_multiplier` above 1 (up to 2) for a faster wind-up or attack, and either `in_place=true` when the engine drives root motion or `torso_only=true` for an upper-body-only layer such as an attack played over locomotion (`torso_only` overrides `in_place`).
+4. `download_motion` with `speed_multiplier` above 1 (up to 2) to speed up the entire clip, including contact and recovery. To retime only the wind-up, adjust that section in the engine or animation editor. Use `in_place=true` when the engine drives root motion or `torso_only=true` for an upper-body-only layer such as an attack played over locomotion (`torso_only` overrides `in_place`).
 
 Steps 2-4 add no generation charge; see the pricing rule above for exports.
 
