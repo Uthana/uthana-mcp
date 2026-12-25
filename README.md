@@ -222,3 +222,9 @@ A confirmed `job_limit_exceeded` HTTP 429 response is reported as `category="rat
 The MCP connector code is licensed under [Apache-2.0](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE). The bundled Tar character is separately licensed under the [Tar Demo Asset License](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/LICENSE.md) for testing, evaluation, tutorials, and demos, including commercial evaluation. Tar is not licensed for production games, asset-pack redistribution, AI training, or publication of appearance changes. [Tar usage guide](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/README.md).
 
 Locomotion directions are relative to the character: `travel_angle=0` moves forward, `90` left, `-90` right, and `180` backward.
+
+### Image to pose
+
+Call `generate_pose_from_image` with a unique `request_id`, a name, and a selected local `file_path` (hosted connections use an owned `input_file` handle). Supply `character_id` to pick the download target. Poll `get_job` for the saved motion ID. A successful pose costs $0.025. Use `estimate_model_cost` with `image-to-pose-1.0` and quantity 1.
+
+PNG, JPEG and WebP stills up to 20 MiB and 20 megapixels are supported. The largest tracked person is selected. No detectable person fails the job. Occlusion and camera depth can affect accuracy. VTM 3 estimates the body and both hands. Two warm poses on an RTX A6000 took 1.85 and 1.82 seconds, including person detection, body and hand estimation, and saving the motion to local storage. Model startup, upload, queue wait and character download add to that time.

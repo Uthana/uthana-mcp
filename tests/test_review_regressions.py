@@ -47,6 +47,8 @@ async def test_observed_missing_resource_errors_are_not_outages(resource, kind, 
     "resource,kind,message,expected",
     [
         ("job", "TypeError", "another bug", "graphql_error"),
+        ("job", "PoseImageError", "private image diagnostic", "graphql_error"),
+        ("job", "VideoTrimValidationError", "private trim diagnostic", "graphql_error"),
         ("job", "LoginRequired", "login", "authentication"),
         ("motion", "LoginRequired", "login", "authentication"),
         ("job", "UserAccessRequired", "permission", "permission"),
@@ -57,6 +59,21 @@ def test_other_resource_failures_keep_their_category(resource, kind, message, ex
         {"data": {resource: None}, "errors": [{"type": kind, "message": message}]}, read_only=True, resource=resource
     )
     assert error.category == expected
+    assert error.outcome == "not_applicable"
+    assert "private" not in str(error)
+
+
+def test_pose_error_does_not_confirm_rejection_of_another_mutation() -> None:
+    field = "create_video_to_motion"
+    error = graphql_error(
+        {
+            "data": {field: None},
+            "errors": [{"type": "PoseImageError", "path": [field], "message": "private diagnostic"}],
+        },
+        field,
+    )
+    assert (error.category, error.outcome) == ("graphql_error", "unknown")
+    assert "private" not in str(error)
 
 
 async def test_preview_http_404_is_not_found():
@@ -310,3 +327,43 @@ async def test_not_found_category_reaches_tool_error(tmp_path):
             await server.call_tool("get_motion", {"motion_id": "missing1"})
     finally:
         await api.close()
+
+
+async def test_rejected_pose_guides_request_id_reuse(tmp_path: Path) -> None:
+    path = tmp_path / "pose.png"
+    Image.new("RGB", (8, 8)).save(path)
+    api = FakeAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    args = {"request_id": "pose1", "file_path": str(path), "name": "Wave", "character_id": "char1"}
+    original_submit = api.image_pose
+
+    async def reject(**kwargs: object) -> dict:
+        raise APIError("Invalid pose input.", category="pose_input", outcome="rejected")
+
+    api.image_pose = reject
+    with pytest.raises(APIError) as failure:
+        await ops.image_pose(**args)
+    receipt = ops.recover_request("pose1")
+    assert receipt["state"] == "rejected"
+    guidance = receipt["next_action"]
+    assert guidance in str(failure.value)
+    assert "same request ID" in guidance and "new request ID" in guidance
+    api.image_pose = original_submit
+    with pytest.raises(ValueError, match="different arguments"):
+        await ops.image_pose(**{**args, "name": "Changed"})
+    assert (await ops.image_pose(**args))["job_id"]
+
+
+async def test_invalid_pose_does_not_create_receipt(tmp_path: Path) -> None:
+    path = tmp_path / "pose.png"
+    path.write_bytes(b"invalid image")
+    api = FakeAPI()
+    ops = Operations(api, tmp_path / "state", tmp_path)
+    args = {"request_id": "pose1", "file_path": str(path), "name": "Wave", "character_id": "char1"}
+
+    with pytest.raises(ValueError, match="readable PNG, JPEG, or WebP"):
+        await ops.image_pose(**args)
+    assert not api.calls
+
+    Image.new("RGB", (8, 8)).save(path)
+    assert (await ops.image_pose(**args))["job_id"]

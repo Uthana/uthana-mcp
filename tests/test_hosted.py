@@ -69,9 +69,15 @@ async def test_discovery_auth_origin_and_remote_schema(tmp_path):
         assert denied.status_code == 403
         result = rpc(client, "tools/list").json()
         tools = {row["name"]: row for row in result["result"]["tools"]}
-        assert len(tools) == 39
+        assert len(tools) == 40
 
-        for name in ["generate_motion_from_video", "upload_character", "create_character_from_image", "save_motion"]:
+        for name in [
+            "generate_pose_from_image",
+            "generate_motion_from_video",
+            "upload_character",
+            "create_character_from_image",
+            "save_motion",
+        ]:
             assert "input_file" in tools[name]["inputSchema"]["properties"]
             assert "file_path" not in tools[name]["inputSchema"]["properties"]
             assert tools[name]["_meta"]["openai/fileParams"] == ["input_file"]
@@ -254,7 +260,7 @@ async def test_native_mcp_http_client_discovery_and_replay(tmp_path):
             async with streamable_http_client(ORIGIN + "/mcp", http_client=http) as (read, write, _):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
-                    assert len((await session.list_tools()).tools) == 39
+                    assert len((await session.list_tools()).tools) == 40
 
                     args = {"request_id": "native-http-once", "prompt": "walk", "duration_seconds": 4}
                     first = await session.call_tool("generate_motion", args)
@@ -327,6 +333,12 @@ def test_http_upload_generation_preview_edit_and_export_workflows(tmp_path):
         )
         call("upload_character", {"request_id": "upload", "input_file": character, "name": "Pilot"})
         call("create_character_from_image", {"request_id": "image", "input_file": image, "name": "Pilot"})
+        pose = {"request_id": "pose", "input_file": image, "name": "Pose", "character_id": "character1"}
+        call("generate_pose_from_image", pose)
+        assert call("generate_pose_from_image", pose)["structuredContent"]["replayed"]
+        pose_calls = [args for name, args in apis["user1"].calls if name == "image_pose"]
+        assert len(pose_calls) == 1 and pose_calls[0]["content"] == image_bytes.getvalue()
+        assert pose_calls[0]["character_id"] == "character1"
         trim = {"start_frame": 12, "frame_count": 90}
         call("generate_motion_from_video", {"request_id": "video", "input_file": video, "name": "Video", "trim": trim})
         provider_args = next(args for name, args in apis["user1"].calls if name == "video")
