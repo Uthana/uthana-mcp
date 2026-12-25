@@ -1272,16 +1272,16 @@ wheels = [
 
 [[package]]
 name = "uthana"
-version = "0.10.4"
+version = "0.10.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx" },
     { name = "pillow" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6e/9f/06a533bcc74c5ef91650e5902ed0fb9dac0b68445e3ee0a9dade537efa3a/uthana-0.10.4.tar.gz", hash = "sha256:b9a4fec3ad5464070a4b5c1cc2c94e6ba012d12f0cbc9f37d74ee9beffcb395b", size = 110246, upload-time = "2026-12-25T04:24:04.596Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/a4/3eb235deae0288dab5c25bcd48f9c31f7b2a0e7cf1574a6743151adab22a/uthana-0.10.5.tar.gz", hash = "sha256:ec1dc35b677753b206a55d9db8ce61257cff373047011a72c5eb5c3192a78441", size = 115084, upload-time = "2026-12-25T05:15:26.806Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/24/63e7fa63f08029a9e0384ccd6a72923330886d6ceb2b83927482e96b4a22/uthana-0.10.4-py3-none-any.whl", hash = "sha256:e53f7a404ed93a6d5b039c0f75773259782a07671871495d43f4a5e188c00de3", size = 59199, upload-time = "2026-12-25T04:24:03.794Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/36/0b015eda430464e5f63b492e92fb3b9bd9efaaac18358d893ab8833be6a1/uthana-0.10.5-py3-none-any.whl", hash = "sha256:8fe6c1e2276455e88a24bc7d929ce7c81ff6d3e4331be1c09df3e9c7c13daacf", size = 61171, upload-time = "2026-12-25T05:15:25.854Z" },
 ]
 
 [[package]]
@@ -1320,7 +1320,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "python-dotenv", specifier = "==1.2.3" },
     { name = "starlette", specifier = "==1.9.0" },
-    { name = "uthana", specifier = ">=0.10.4,<0.11" },
+    { name = "uthana", specifier = ">=0.10.5,<0.11" },
 ]
 
 [package.metadata.requires-dev]
