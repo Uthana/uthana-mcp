@@ -83,6 +83,7 @@ Read native timing with `get_motion`, then inspect frames before, during, and af
 
 ## Write prompts and make game clips
 
+- **Pick the tool first.** This section is for single actions such as an attack, dodge, or hit reaction. Walk, jog, and run cycles come from `generate_locomotion`, which takes speed and direction as inputs. If the user has video of the action, use `generate_motion_from_video` and select that action with its `trim` argument. `trim` cuts the source video before generation; `trim_motion` cuts a finished motion.
 - **One beat per clip for game use.** Ask for one action per clip and assemble sequences in the engine. If the user wants generated transitions between clips, `stitch` can incur a generation charge. Follow the pricing guidance above before calling it.
 - **Sides from the performer's body:** write "the character's left hand" or "from the character's right shoulder down to the left hip", never screen or camera directions.
 - **No exact numbers inside the clip:** distances in meters, timings within the clip ("hold for two seconds"), and crouch depth are not reliably followed. Set total length with the duration, and fix timing afterward with trimming and export speed.
@@ -92,7 +93,7 @@ For a game clip such as a combat attack:
 1. Generate one action with `generate_motion` at 4 seconds, the Text-to-Motion 3.0 minimum.
 2. Read native timing with `get_motion`, then use `get_preview` and `get_preview_frame` to find the anticipation (wind-up), contact, and recovery frames.
 3. `trim_motion` to the portion the game needs, such as wind-up through recovery.
-4. `download_motion` with `speed_multiplier` above 1 (up to 2) to speed up the entire clip, including contact and recovery. To retime only the wind-up, adjust that section in the engine or animation editor. Use `in_place=true` when the engine drives root motion or `torso_only=true` for an upper-body-only layer such as an attack played over locomotion (`torso_only` overrides `in_place`).
+4. `download_motion` with `speed_multiplier` above 1 (up to 2) to speed up the entire clip, including contact and recovery. To retime only the wind-up, adjust that section in the engine or animation editor. Use `in_place=true` when game code moves the character instead of the animation, or `torso_only=true` for an upper-body-only layer such as an attack played over a `generate_locomotion` cycle (`torso_only` overrides `in_place`).
 
 Steps 2-4 add no generation charge; see the pricing rule above for exports.
 
@@ -100,7 +101,7 @@ Limits to state before paid retries:
 
 - Motions are for humanoid bipeds. Quadrupeds, multi-legged creatures, and other non-human bodies are not supported.
 - Text-to-Motion 3.0 clips are at least 4 seconds (3.0 Lite and 3.0 Mini at least 5). A one-second attack comes from trimming, not from a shorter request.
-- There is no direct control of travel distance, crouch depth, or foot planting. Describe them in words and check the preview.
+- Text-to-motion tools here have no direct control of travel distance, crouch depth, or foot planting. Describe them in words and check the preview. For a walk or run at a set speed and direction, use `generate_locomotion`.
 
 ## Edit or regenerate
 
