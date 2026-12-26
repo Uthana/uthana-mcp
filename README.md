@@ -2,7 +2,7 @@
 
 [![PyPI version](https://badge.fury.io/py/uthana-mcp.svg)](https://badge.fury.io/py/uthana-mcp) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE)
 
-[MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, trim, loop, and stitch motions, and export retargeted animation.
+[MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, trim, loop, mirror, and stitch motions, and export retargeted animation.
 
 Connect to the hosted server with your Uthana account, or run the open-source connector locally with an API key. Your AI client supplies the reasoning model; Uthana provides the animation tools.
 
@@ -116,6 +116,7 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | `preview_character_from_prompt` | Preview images for a character description |
 | `create_character_from_prompt` | Rig the preview you chose |
 | `create_looped_motion` | Closed or open loop of an existing motion |
+| `mirror_motion` | Left-to-right mirrored copy of an existing motion |
 | `stitch` | Join two motion objects with server preparation |
 | `list_characters` | Character names and dates; newest-first browsing, sorting and cursor pages |
 | `list_motions` | Motion names and dates; newest-first browsing, sorting and cursor pages |

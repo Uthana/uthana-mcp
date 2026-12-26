@@ -147,6 +147,17 @@ OPERATIONS = [
         access=PRICED,
     ),
     _op(
+        "mirror",
+        "Mirror a motion left to right",
+        status="available",
+        summary="Save a mirrored copy of an existing motion as a new motion.",
+        tools=["mirror_motion"],
+        models=["mirror-motion"],
+        limits=["Swaps left and right for the whole body, so a right-handed action becomes left-handed"],
+        docs=f"{DOCS}/graphql",
+        access=PRICED,
+    ),
+    _op(
         "stitch",
         "Stitch motions with a generated transition",
         status="available",

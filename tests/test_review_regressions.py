@@ -286,6 +286,7 @@ async def test_wire_schemas_and_progress_for_all_four_long_tools(tmp_path):
                 ("upload_character", {"request_id": "up", "file_path": str(character), "name": "Chosen"}),
                 ("create_character_from_image", {"request_id": "img", "file_path": str(reference), "name": "Hero"}),
                 ("create_looped_motion", {"request_id": "loop", "motion_id": "motion1"}),
+                ("mirror_motion", {"request_id": "mirror", "motion_id": "motion1"}),
                 ("stitch", {"request_id": "join", **stitch_options()}),
             ]
             for name, arguments in calls:
