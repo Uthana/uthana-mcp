@@ -18,6 +18,7 @@ PUBLISHED_MODELS = {
     "library-search-1.0": "nearest-neighbor",
     "video-to-motion-2.0": "video-to-motion-2.0",
     "video-to-motion-2.1": "video-to-motion-2.1",
+    "image-to-pose-1.0": "image-to-pose-1.0",
     "video-to-motion-3.0": "video-to-motion-3.0",
     "locomotion-1.0": "locomotion",
     "motion-edit-1.0": "motion-edit-1.0",
@@ -34,9 +35,14 @@ def estimate_cost(rates, model, quantity):
     if quantity == 0:
         raise ValueError("quantity must be positive")
     key = PUBLISHED_MODELS[model]
-    expected_unit = {"autorig": "rig", "character-gen-1.0": "character", "motion-edit-1.0": "edit"}.get(model, "second")
+    expected_unit = {
+        "autorig": "rig",
+        "character-gen-1.0": "character",
+        "motion-edit-1.0": "edit",
+        "image-to-pose-1.0": "pose",
+    }.get(model, "second")
     if expected_unit != "second" and quantity != int(quantity):
-        raise ValueError("Rig, character and edit quantities must be whole numbers")
+        raise ValueError("Rig, character, pose and edit quantities must be whole numbers")
     matches = [r for r in rates if r.get("model_key") == key] if isinstance(rates, list) else []
     if len(matches) != 1 or matches[0].get("billing_unit") != expected_unit:
         raise APIError("Published model rate is unavailable or ambiguous; do not assume zero")
@@ -71,6 +77,7 @@ def receipt_billing(operation, args):
         "library_search": "library-search-1.0",
         "locomotion": "locomotion-1.0",
         "video": args.get("model"),
+        "image_pose": "image-to-pose-1.0",
         "character_from_image": "character-gen-1.0",
         "character_from_prompt": "character-gen-1.0",
         # Text-to-image previews have no published price of their own; leave the charge unmeasured.

@@ -441,6 +441,7 @@ def create_server(
                 "video-to-motion-2.0",
                 "video-to-motion-2.1",
                 "video-to-motion-3.0",
+                "image-to-pose-1.0",
                 "locomotion-1.0",
                 "motion-edit-1.0",
                 "stitch-loop-2.0",
@@ -451,9 +452,7 @@ def create_server(
         ],
         quantity: Annotated[
             Annotated[float, Field(gt=0, le=3600, strict=True)],
-            Field(
-                description="Generated output seconds (up to 3600), or a positive whole count of edits, rigs or characters for those capabilities."
-            ),
+            Field(description="Output seconds (up to 3600) or a whole count of edits, poses, rigs or characters."),
         ],
     ) -> dict[str, Any]:
         "Estimate USD cost from current model rates without submitting work. Some priced capabilities have no corresponding MCP tool. See workflow pricing guidance."
@@ -553,6 +552,27 @@ def create_server(
             TextContent(type="text", text=json.dumps(metadata)),
             ImageContent(type="image", data=base64.b64encode(data).decode(), mimeType="image/png"),
         ]
+
+    @tool(annotations=WRITE)
+    async def generate_pose_from_image(
+        request_id: Annotated[
+            Id,
+            Field(description="Durable request ID. Identical calls replay a completed receipt."),
+        ],
+        file_path: Annotated[
+            str, Field(description="Path to a selected PNG, JPEG or WebP under UTHANA_MCP_INPUT_DIR.")
+        ],
+        name: Annotated[Name, Field(description="Name for the saved pose motion.")],
+        character_id: Annotated[
+            Id, Field(description="Character used for pose playback and download. Defaults to Tar.")
+        ] = TAR,
+    ) -> dict[str, Any]:
+        """Submit one selected PNG, JPEG or WebP (20 MiB, 20 MP) for a saved static pose.
+        Costs $0.025 on success. Poll get_job, then download for the selected character.
+        If interrupted, check get_request_status with the original request ID. If pending or unknown,
+        replay is blocked. Use list_jobs(method="ImageToPose") to find the original job. Do not resubmit.
+        """
+        return await ops().image_pose(request_id=request_id, file_path=file_path, name=name, character_id=character_id)
 
     @tool(annotations=WRITE)
     async def generate_motion_from_video(

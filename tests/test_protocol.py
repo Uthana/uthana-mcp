@@ -43,6 +43,7 @@ async def test_real_stdio_discovery_and_generation_trim_review_export(tmp_path):
                 "get_preview",
                 "get_preview_frame",
                 "generate_motion_from_video",
+                "generate_pose_from_image",
                 "upload_character",
                 "create_character_from_image",
                 "preview_character_from_prompt",
@@ -198,7 +199,7 @@ async def test_actual_entrypoint_discovers_without_credentials(domain):
             assert domain in initialized.instructions
             workflow = await client.read_resource("uthana://workflow")
             assert domain in workflow.contents[0].text.splitlines()[0]
-            assert len((await client.list_tools()).tools) == 39
+            assert len((await client.list_tools()).tools) == 40
 
             result = await client.call_tool("get_job", {"job_id": "job1"})
             assert result.isError and "UTHANA_API_KEY" in result.content[0].text
