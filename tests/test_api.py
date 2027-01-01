@@ -4,6 +4,7 @@ from email.parser import BytesParser
 
 import httpx
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from uthana_mcp.api import APIError, UthanaAPI
 from uthana_mcp.attribution import MCPTransport
@@ -825,5 +826,17 @@ async def test_unconfirmed_pose_http_denial_stays_unknown(status, content):
         assert failure.value.outcome == "unknown"
         assert failure.value.http_status == status
         assert not failure.value.details()["safe_to_resubmit"]
+    finally:
+        await api.close()
+
+
+async def test_blank_edit_prompt_never_claims_a_receipt(tmp_path):
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: pytest.fail("Unexpected submission")))
+    try:
+        ops = Operations(api, tmp_path)
+        tool = create_server(ops)._tool_manager.get_tool("edit_motion")
+        with pytest.raises(ToolError, match="nonempty text"):
+            await tool.run({"request_id": "blank", "motion_id": "m1", "prompt": " \t\n"})
+        assert ops.recover_request("blank")["state"] == "not_found"
     finally:
         await api.close()
