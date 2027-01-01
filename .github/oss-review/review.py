@@ -137,6 +137,7 @@ def report_comment(repo: str, number: int) -> tuple[int, Report] | None:
 
 
 def safe_text(value: str) -> str:
+    value = value.encode("utf-8", errors="backslashreplace").decode("utf-8")
     return html.escape(" ".join(value.split())).replace("@", "&#64;").replace("[", "&#91;").replace("]", "&#93;")
 
 
@@ -200,7 +201,7 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
     # Keep the newest resolutions that fit. Never evict an open finding to make room.
     while True:
         compact = {**report, "last_id": highest, "findings": open_findings, "resolved_titles": titles}
-        encoded = base64.b64encode(json.dumps(compact, separators=(",", ":"), ensure_ascii=False).encode()).decode()
+        encoded = base64.b64encode(json.dumps(compact, separators=(",", ":")).encode()).decode()
         history = []
         if titles:
             history = ["", "<details><summary>Resolved findings</summary>", ""]

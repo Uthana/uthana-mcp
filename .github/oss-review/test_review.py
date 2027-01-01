@@ -140,6 +140,14 @@ class FindingTests(unittest.TestCase):
         self.assertNotIn("🚀", review.display(REPO, pull(draft=True), clean))
         self.assertNotIn("🚀", review.display(REPO, pull(), {**clean, "stale": True}))
 
+    def test_unpaired_surrogates_remain_escaped_in_public_reports(self) -> None:
+        item = {**finding(), "title": "Bad \ud800", "detail": "Test \udfff"}
+        text = review.display(REPO, pull(), {**report(), "findings": [item]})
+        self.assertIn(rb"Bad \ud800", text.encode())
+        self.assertIn(rb"Test \udfff", text.encode())
+        marker = text.splitlines()[0].split()[2]
+        self.assertEqual(json.loads(base64.b64decode(marker))["findings"], [item])
+
     def test_public_text_does_not_render_mentions_or_html(self) -> None:
         item = {**finding(), "title": "@other [link] <details>"}
         text = review.display(REPO, pull(), {**report(), "findings": [item]})
