@@ -351,7 +351,9 @@ async def test_rejected_pose_guides_request_id_reuse(tmp_path: Path) -> None:
     api.image_pose = original_submit
     with pytest.raises(ValueError, match="different arguments"):
         await ops.image_pose(**{**args, "name": "Changed"})
-    assert (await ops.image_pose(**args))["job_id"]
+    job_id = (await ops.image_pose(**args))["job_id"]
+    path.unlink()
+    assert ops.recover_request("pose1")["result"]["job_id"] == job_id
 
 
 async def test_invalid_pose_does_not_create_receipt(tmp_path: Path) -> None:
