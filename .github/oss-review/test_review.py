@@ -87,6 +87,15 @@ class FindingTests(unittest.TestCase):
         )
         self.assertIn(f"https://github.com/{REPO}/commit/{HEAD}", comment["body"])
 
+    def test_new_verifications_must_be_published_before_eviction(self) -> None:
+        verified = [{**item, "resolved": HEAD} for item in report()["findings"]]
+        batch = {**report(), "findings": verified}
+        limit = len(review.display(REPO, pull(), batch)) - 1
+        with patch.object(review, "COMMENT_LIMIT_CHARACTERS", limit), patch.object(review, "github") as github:
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                review.persist(REPO, 62, pr=pull(), report=batch, comment_id=7)
+        github.assert_not_called()
+
     def test_history_yields_space_to_open_findings(self) -> None:
         titles = {str(i): {"title": "x" * 700, "verified": HEAD} for i in range(3, 65)}
         text = review.display(REPO, pull(), {**report(), "last_id": 64, "resolutions": titles})

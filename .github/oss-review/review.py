@@ -203,7 +203,8 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
     if resolved := resolved_ranges(open_findings, highest):
         lines.extend((f"Resolved findings: {resolved}. See the verified `/codex resolve` requests for revisions.", ""))
     lines.append("Review covers the public change and supplied repository context. CI and merge approval are separate.")
-    # Keep the newest resolutions that fit. Never evict an open finding to make room.
+    # Only summaries published in a previous comment are available in its edit history.
+    archived = iter(report.get("resolutions", {}))
     while True:
         compact = {**report, "last_id": highest, "findings": open_findings, "resolutions": resolutions}
         encoded = base64.b64encode(json.dumps(compact, separators=(",", ":")).encode()).decode()
@@ -218,12 +219,12 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
         if len(resolutions) < highest - len(open_findings):
             history.extend(("", "See the comment edit history for older resolutions."))
         body = "\n".join([f"{REPORT_MARKER}{encoded} -->", *lines, *history])
-        if len(body) <= COMMENT_LIMIT_CHARACTERS or not resolutions:
-            break
-        del resolutions[next(iter(resolutions))]
-    if len(body) > COMMENT_LIMIT_CHARACTERS:
-        raise ValueError("The review report exceeded the GitHub comment size limit.")
-    return body
+        if len(body) <= COMMENT_LIMIT_CHARACTERS:
+            return body
+        oldest = next(archived, None)
+        if oldest is None:
+            raise ValueError("The review report exceeded the GitHub comment size limit.")
+        del resolutions[oldest]
 
 
 def source(repo: str, sha: str, path: str) -> str | None:
