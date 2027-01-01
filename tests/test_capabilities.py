@@ -102,5 +102,5 @@ async def test_job_discovery_schema_has_read_only_category_filter(tmp_path: Path
     tool = next(tool for tool in await server.list_tools() if tool.name == "list_jobs")
     assert tool.annotations.readOnlyHint is True
     options = tool.inputSchema["properties"]["method"]["anyOf"]
-    assert options[0]["enum"] == ["TextToMotion", "VideoToMotion", "Other"]
+    assert options[0]["enum"] == ["TextToMotion", "VideoToMotion", "ImageToPose", "Other"]
     assert options[1]["type"] == "null"

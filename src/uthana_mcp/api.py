@@ -323,6 +323,30 @@ class UthanaAPI:
     async def video_upload_limit(self) -> int | None:
         return await self.upload_limit("video")
 
+    async def image_pose(self, *, filename: str, content: bytes, name: str, character_id: str, request_id: str) -> dict:
+        """Submit a snapshotted still through the SDK multipart transport."""
+        field = "create_image_to_pose"
+        job = await self._call(
+            self.client._graphql,
+            """
+            mutation Pose($file: Upload!, $name: String!, $character: String!, $request: String!) {
+                create_image_to_pose(file: $file, motion_name: $name, character_id: $character, request_id: $request) {
+                    job { id status }
+                }
+            }
+            """,
+            {"file": None, "name": name, "character": character_id, "request": request_id},
+            upload=(filename, content),
+            path=f"{field}.job",
+            mutation_field=field,
+        )
+        return {
+            "job_id": identifier(job["id"]),
+            "provider_status": job.get("status"),
+            "character_id": character_id,
+            "model": "image-to-pose-1.0",
+        }
+
     async def video(self, filename, content, name, model, *, trim=None):
         try:
             limit = await self.video_upload_limit()
