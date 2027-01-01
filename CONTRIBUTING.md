@@ -34,6 +34,10 @@ The clean build prevents old versions in `dist/` from being uploaded. Authorized
 
 ## Documentation checks
 
-Every pull request runs the full Ubuntu Python 3.11 package check, including coverage and an installed-wheel protocol smoke test. Changes confined to existing root or docs Markdown files, packaged WORKFLOW.md, Python comments, formatting, docstrings, literal server Field descriptions, and literal capability summaries or limits can skip the other five platform checks. Keep tool guidance accurate because clients use it at runtime.
+Every PR runs the Ubuntu Python 3.11 package check, including coverage and a protocol smoke test against the installed wheel. CI can skip the other five platform checks if you only edit existing files in these categories.
 
-Only Python modules directly under `src/uthana_mcp/` qualify. Subpackages and any changes under `.github/` always use the full matrix, even alongside documentation edits. Changes to behavior, dependencies, tests, file modes or the set of files also retain the full platform matrix. Pushes to main always run the full matrix.
+- Markdown at the repository root, under `docs/` or in the packaged `WORKFLOW.md`.
+- Comments, formatting or docstrings in Python modules directly under `src/uthana_mcp/`.
+- Literal `Field` descriptions in the server or literal summaries and limits in the capability catalog. Clients read this guidance at runtime.
+
+Expect all six checks when you add, remove or rename files, change file modes, or touch behavior, dependencies, tests, subpackages or `.github/`. Every push to `main` runs all six.

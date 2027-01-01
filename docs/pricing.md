@@ -19,7 +19,7 @@ Uthana charges for creating motion and characters. Looking things up, estimating
 | Auto-rigging | `upload_character` when Uthana auto-rigs a mesh that has no rig (`auto_rig=true`) | $0.15 / rig | Charged only when auto-rigging runs; choosing `rerig_target` during auto-rig adds nothing |
 | Character generation | `create_character_from_image`, `create_character_from_prompt` | $0.75 / character | One charge per finished character |
 
-For per-second rates, the charge uses the length of the motion Uthana actually produced, which can differ slightly from the length you asked for. A four-second Text-to-Motion 3.0 request produces 97 frames at 24 FPS (4.04 seconds), so it is estimated at $0.40 and charged $0.4042.
+For motions billed by the second, Uthana estimates the cost from the requested duration and bills for the actual duration. For example, a four-second Text-to-Motion 3.0 request costs an estimated $0.40. At 24 frames per second, 97 frames last about 4.04 seconds, so the charge is $0.4042.
 
 A failed generation is not charged. A retry, or another generation of the same prompt, is a new operation and is charged again.
 

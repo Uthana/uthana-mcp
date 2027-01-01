@@ -2,7 +2,7 @@
 
 [![PyPI version](https://badge.fury.io/py/uthana-mcp.svg)](https://badge.fury.io/py/uthana-mcp) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE)
 
-[MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, edit motions with a prompt, trim, loop, mirror, and stitch motions, and export retargeted animation.
+Use the [MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com) to generate motion from text or video, capture a pose from a photo, and create characters from prompts, images or rigged files. You can edit, trim, loop, mirror or stitch motions and export the animation for your character.
 
 Connect to the hosted server with your Uthana account, or run the open-source connector locally with an API key. Your AI client supplies the reasoning model; Uthana provides the animation tools.
 
@@ -98,7 +98,9 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 
 | Tool | What it does |
 | --- | --- |
-| `edit_motion` | Change an existing motion with a prompt. Choose a new `request_id` for each intended change. Poll `get_job` for the new motion ID and any warning. Charged per saved edit. |
+| `edit_motion` | Change a motion with a prompt. Each saved edit costs $0.50, including edits saved with a warning. |
+| `generate_pose_from_image` | Save a pose from one still image. Each successful pose costs $0.025. |
+| `list_jobs` | Find recent jobs. Specify `method="ImageToPose"` to include pose jobs. |
 | `generate_motion` | Text-to-Motion 3.0, 3.0 Lite or 3.0 Mini via `model`. Returns a job ID |
 | `generate_motion_v2` | Text-to-motion V2: fast placeholders and previz. Returns a motion ID |
 | `generate_locomotion` | Walk and run cycles for games and NPCs: about 110 styles, speed, strides, and direction. Preferred over text-to-motion for any gait cycle |
@@ -117,7 +119,7 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | `preview_character_from_prompt` | Preview images for a character description |
 | `create_character_from_prompt` | Rig the preview you chose |
 | `create_looped_motion` | Closed or open loop of an existing motion |
-| `mirror_motion` | Left-to-right mirrored copy of an existing motion |
+| `mirror_motion` | Swap left and right across the whole body. The copy costs $0.005 per second. |
 | `stitch` | Join two motion objects with server preparation |
 | `list_characters` | Character names and dates; newest-first browsing, sorting and cursor pages |
 | `list_motions` | Motion names and dates; newest-first browsing, sorting and cursor pages |
@@ -135,6 +137,24 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | `restore_character`, `restore_motion` | Undo a delete by ID |
 
 `UthanaAPI.generate_v1` is a Python adapter method for V1 generation. It is not a separate MCP tool.
+
+## Edit a motion
+
+To change a wave, call `edit_motion` with the source `motion_id`, a new `request_id` and a prompt such as “Raise the waving hand above the head. Keep the timing and foot placement.” Include `character_id` if the character’s proportions matter.
+
+Poll `get_job` with the returned `job_id`. When `state` is `complete`, preview the new `motion_id` and check for a `warning`. The source is unchanged. For another change, use the new motion ID and a fresh request ID.
+
+## Save a pose from an image
+
+Choose one PNG, JPEG or WebP still up to 20 MiB and 20 megapixels. Use a clear view of one person. If several people appear, Uthana selects the largest person it tracks.
+
+Call `generate_pose_from_image` with a new `request_id`, a `name` and the image. Locally, pass a `file_path` under `UTHANA_MCP_INPUT_DIR`. On a hosted connection, pass the uploaded file handle as `input_file`. Set `character_id` to choose the download character. It defaults to Tar.
+
+Poll `get_job` for the saved motion ID. If the job reports “No person detected,” choose a clearer image and use a new request ID.
+
+## Recover a missing edit or pose response
+
+Call `get_request_status` with the original `request_id`. You can recover a recorded job ID even if you no longer have the image. If the outcome is unknown, check `list_jobs(method="MotionEdit")` or `list_jobs(method="ImageToPose")`. A missing entry doesn’t prove the request failed. Check before submitting again to avoid a second charge.
 
 ## Join two motions
 
@@ -224,11 +244,3 @@ A confirmed `job_limit_exceeded` HTTP 429 response is reported as `category="rat
 The MCP connector code is licensed under [Apache-2.0](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE). The bundled Tar character is separately licensed under the [Tar Demo Asset License](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/LICENSE.md) for testing, evaluation, tutorials, and demos, including commercial evaluation. Tar is not licensed for production games, asset-pack redistribution, AI training, or publication of appearance changes. [Tar usage guide](https://github.com/Uthana/uthana-mcp/blob/main/examples/tar/README.md).
 
 Locomotion directions are relative to the character: `travel_angle=0` moves forward, `90` left, `-90` right, and `180` backward.
-
-### Image to pose
-
-Call `generate_pose_from_image` with a unique `request_id`, a name, and a selected local `file_path` (hosted connections use an owned `input_file` handle). Supply `character_id` to pick the download target. Poll `get_job` for the saved motion ID. A successful pose costs $0.025. Use `estimate_model_cost` with `image-to-pose-1.0` and quantity 1.
-
-Replaying a completed request requires the same image bytes and arguments. If you no longer have the image, call `get_request_status` with the original `request_id` to recover the job ID without uploading again.
-
-PNG, JPEG and WebP stills up to 20 MiB and 20 megapixels are supported. The largest tracked person is selected. No detectable person fails the job. Occlusion and camera depth can affect accuracy. VTM 3 estimates the body and both hands. Two warm poses on an RTX A6000 took 1.85 and 1.82 seconds, including person detection, body and hand estimation, and saving the motion to local storage. Model startup, upload, queue wait and character download add to that time.

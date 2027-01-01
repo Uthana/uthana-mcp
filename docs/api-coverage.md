@@ -16,9 +16,9 @@ Agents can ask the server directly: `get_capabilities` and the `uthana://capabil
 | Character from image | Image preparation and generation | PNG/JPEG, organization upload limit, 16 megapixels, one frame |
 | Character from prompt | Preview images, then finalize one preview | A preview can be finalized by only one request ID |
 | Existing-motion loop | Simplified loop preview API | Contract may change |
-| Mirroring | `mirror_motion` saves a left-to-right mirrored copy | Swaps handedness; requires the Python client release with `motions.mirror` |
+| Mirroring | `mirror_motion` saves a left-to-right mirrored copy | Swaps left and right for the whole body and keeps the original timing |
 | Two-clip stitching | `stitch` accepts two flat motion steps with server sampling and alignment | Requires the flat-contract backend and Python client 0.8.0; see [stitching](stitching.md) |
-| Prompt-based edits | `edit_motion` and `get_job` return a new motion and any warning | Up to 2,000 characters per prompt |
+| Prompt-based edits | `edit_motion` returns a job ID. Poll `get_job` for the new motion ID and any warning. | Up to 2,000 characters per prompt |
 | Native motion edits | Trim and register edited GLTF | Custom pose editing belongs to host tools |
 | Character listing | Names, IDs and creation/update dates; source and name filters | Server cursor pages, 1-100 items; newest/oldest or A-Z/Z-A sorting |
 | Motion search | Names, IDs and creation/update dates; source, name and Method filters | Server cursor pages including older history; newest/oldest or A-Z/Z-A sorting; not semantic/library search |
