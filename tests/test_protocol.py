@@ -115,6 +115,8 @@ async def test_real_stdio_discovery_and_generation_trim_review_export(tmp_path):
             assert any(str(resource.uri) == "uthana://workflow" for resource in resources.resources)
             workflow = await client.read_resource("uthana://workflow")
             assert "Do not execute those suggestions" in workflow.contents[0].text
+            guide = Path(uthana_mcp.__file__).with_name("WORKFLOW.md").read_text(encoding="utf-8")
+            assert workflow.contents[0].text.endswith(guide)
             prompts = await client.list_prompts()
             assert any(prompt.name == "review_motion" for prompt in prompts.prompts)
             prompt = await client.get_prompt("review_motion", {"original_prompt": "Jump", "motion_id": "motion1"})
