@@ -31,7 +31,7 @@ A failed generation incurs no charge. A new generation that succeeds incurs a ch
 - Previews (`get_preview`, `get_preview_frame`).
 - Trimming a motion (`trim_motion`) and registering a GLTF you edited yourself (`save_motion`).
 - Uploading an already-rigged character (`upload_character`), including converting its skeleton with `rerig_target`.
-- Exporting a motion you own onto any character you can access (`download_motion`), in any format.
+- Exporting a motion you own to an accessible character (`download_motion`) is free on pay-as-you-go accounts. On subscription plans, the first export of each motion and character pair counts toward the monthly download allowance.
 - Getting a fresh link to an export, or fetching an export that was already made (`get_artifact_download`, `get_request_status`). This reuses the existing file. It does not export or charge again.
 
 Text-to-character previews (`preview_character_from_prompt`) have no published price of their own; the character is charged when you finish it with `create_character_from_prompt`.
