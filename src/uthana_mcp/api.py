@@ -95,15 +95,14 @@ class UthanaAPI:
                         status, "http_error"
                     )
                     raise read_error(category, http_status=status) from None
-                if error.response_truncated and mutation_field == "create_image_to_pose":
-                    raise APIError("Incomplete pose submission response.", http_status=status) from None
                 if status == 429 and isinstance(error.response_data, dict):
                     rejection = graphql_error(error.response_data, mutation_field)
                     if rejection.outcome == "rejected" and rejection.category == "rate_limit":
                         rejection.http_status = status
                         raise rejection from None
-                if status in (401, 403) and mutation_field == "create_image_to_pose" and error.response_data:
-                    rejection = graphql_error(error.response_data, mutation_field)
+                if status in (401, 403) and mutation_field == "create_image_to_pose":
+                    # Only a complete, field-specific rejection makes a retry safe.
+                    rejection = graphql_error(error.response_data or {}, mutation_field)
                     rejection.http_status = status
                     raise rejection from None
                 if status in (401, 403):

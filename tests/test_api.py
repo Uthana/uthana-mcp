@@ -809,17 +809,21 @@ async def test_malformed_pose_rejection_stays_unknown(envelope, kind, message):
         await api.close()
 
 
-@pytest.mark.parametrize("padding", [0, 65536])
-async def test_pose_http_denial_with_partial_job_stays_unknown(padding):
-    envelope = {"data": {"create_image_to_pose": {"job": {"id": "J1"}}}}
-    content = b" " * padding + json.dumps(envelope).encode()
-    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(403, content=content)))
+@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize(
+    "content",
+    [b"{}", b"", b"not JSON", b'{"data":{"create_image_to_pose":{"job":{"id":"J1"}}}}', b" " * 65536 + b"{}"],
+    ids=["empty-object", "empty-body", "invalid-json", "partial-job", "truncated"],
+)
+async def test_unconfirmed_pose_http_denial_stays_unknown(status, content):
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(status, content=content)))
     try:
         with pytest.raises(APIError) as failure:
             await api.image_pose(
                 filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
             )
         assert failure.value.outcome == "unknown"
-        assert failure.value.http_status == 403
+        assert failure.value.http_status == status
+        assert not failure.value.details()["safe_to_resubmit"]
     finally:
         await api.close()
