@@ -654,10 +654,15 @@ async def test_image_pose_multipart_and_job_receipt() -> None:
         }
         operation = json.loads(parts["operations"].get_payload(decode=True))
         assert (
-            "create_image_to_pose(file: $file, motion_name: $name, character_id: $character, request_id: $request)"
+            "create_image_to_pose( file: $file, motion_name: $motion_name, character_id: $character_id, request_id: $request_id )"
             in (" ".join(operation["query"].split()))
         )
-        assert operation["variables"] == {"file": None, "name": "Wave", "character": "char1", "request": "pose1"}
+        assert operation["variables"] == {
+            "file": None,
+            "motion_name": "Wave",
+            "character_id": "char1",
+            "request_id": "pose1",
+        }
         assert json.loads(parts["map"].get_payload(decode=True)) == {"0": ["variables.file"]}
         assert parts["0"].get_filename() == "pose.png"
         assert parts["0"].get_payload(decode=True) == content
@@ -702,6 +707,22 @@ async def test_image_pose_submission_outcome(is_rejected: bool) -> None:
             assert (failure.value.category, failure.value.outcome) == ("pose_input", "rejected")
         else:
             assert failure.value.outcome == "unknown"
+    finally:
+        await api.close()
+
+
+async def test_pose_receipt_with_malformed_errors_is_unknown():
+    def respond(request):
+        data = {"create_image_to_pose": {"job": {"id": "job1", "status": "READY"}}}
+        return httpx.Response(200, json={"data": data, "errors": False})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
     finally:
         await api.close()
 

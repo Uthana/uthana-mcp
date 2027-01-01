@@ -10,6 +10,7 @@ import math
 
 import httpx
 from uthana import Org, StitchInput, StitchResult, TtmJobModelType, Uthana
+from uthana.graphql import q
 from uthana.types import AssetOrder, AssetSource, CharacterPage, CharacterPreviewResult, MotionPage, UthanaError
 
 from .attribution import MCPTransport
@@ -358,14 +359,8 @@ class UthanaAPI:
         field = "create_image_to_pose"
         job = await self._call(
             self.client._graphql,
-            """
-            mutation Pose($file: Upload!, $name: String!, $character: String!, $request: String!) {
-                create_image_to_pose(file: $file, motion_name: $name, character_id: $character, request_id: $request) {
-                    job { id status }
-                }
-            }
-            """,
-            {"file": None, "name": name, "character": character_id, "request": request_id},
+            q.CREATE_IMAGE_TO_POSE,
+            {"file": None, "motion_name": name, "character_id": character_id, "request_id": request_id},
             upload=(filename, content),
             path=f"{field}.job",
             mutation_field=field,
