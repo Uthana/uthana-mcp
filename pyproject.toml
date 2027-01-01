@@ -30,7 +30,7 @@ dependencies = [
 
 
 [tool.uv.sources]
-uthana = { git = "https://github.com/Uthana/uthana-python-client", rev = "aa18fa2e69b3e4ae5c0f2ede76acc228b77e559c" }
+uthana = { git = "https://github.com/Uthana/uthana-python-client", rev = "ac0277af8d9ef8a112007dea0aedc6835cb0a857" }
 
 [dependency-groups]
 dev = [

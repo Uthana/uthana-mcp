@@ -318,6 +318,8 @@ class Operations:
             status["next_action"] = (
                 "Inspect list_characters using the original upload name. A name match is only a candidate; verify it in Uthana. Contact support with the request ID if unresolved."
             )
+        if status["state"] == "unknown" and (status.get("error") or {}).get("job_id"):
+            status["next_action"] = "Check error.job_id with get_job. Do not resubmit."
         if result and result.get("job_id"):
             status["job_status_note"] = "Submission status is historical; use get_job for the current job state."
         if status["state"] != "complete" or not isinstance(result, dict):

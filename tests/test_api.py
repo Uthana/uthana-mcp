@@ -748,3 +748,78 @@ async def test_incomplete_pose_receipt_is_unknown(job):
         assert failure.value.outcome == "unknown"
     finally:
         await api.close()
+
+
+@pytest.mark.parametrize("job_id", ["J1", "bad/id", None])
+async def test_uncertain_edit_recovers_only_valid_job_id(tmp_path, job_id):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        job = {"id": job_id, "debug": "private diagnostic"}
+        return httpx.Response(200, json={"data": {"create_motion_edit_job": {"job": job}}, "job_id": "spoof"})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(RuntimeError, match="get_request_status"):
+            await Operations(api, tmp_path).edit("wave-1", "m1", "Wave higher", "c1")
+        ops = Operations(api, tmp_path)
+        status = ops.recover_request("wave-1")
+        assert status["state"] == "unknown"
+        assert not status["error"]["safe_to_resubmit"]
+        if job_id == "J1":
+            assert status["error"]["job_id"] == "J1"
+            assert "get_job" in status["next_action"]
+        else:
+            assert "job_id" not in status["error"]
+        assert "private diagnostic" not in str(status)
+        with pytest.raises(ValueError, match="do not resubmit"):
+            await ops.edit("wave-1", "m1", "Wave higher", "c1")
+        assert len(calls) == 1
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize(
+    "envelope,kind,message",
+    [
+        ({}, "PoseImageError", "bad"),
+        ({"data": {}}, "PoseImageError", "bad"),
+        ({"data": {"other": None}}, "PoseImageError", "bad"),
+        ({"data": None}, "PoseImageError", " "),
+        ({"data": None}, "PoseImageError", None),
+        ({"data": None}, [], "bad"),
+        ({"data": None}, "VideoPreparationBusy", "bad"),
+    ],
+)
+async def test_malformed_pose_rejection_stays_unknown(envelope, kind, message):
+    error = {"type": kind, "path": ["create_image_to_pose"]}
+    if message is not None:
+        error["message"] = message
+    body = {**envelope, "errors": [error]}
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body)))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+        assert not failure.value.details()["safe_to_resubmit"]
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("padding", [0, 65536])
+async def test_pose_http_denial_with_partial_job_stays_unknown(padding):
+    envelope = {"data": {"create_image_to_pose": {"job": {"id": "J1"}}}}
+    content = b" " * padding + json.dumps(envelope).encode()
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(403, content=content)))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+        assert failure.value.http_status == 403
+    finally:
+        await api.close()

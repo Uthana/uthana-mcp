@@ -33,12 +33,13 @@ MAX_ROBOT_EXPORT_BYTES = 64 * 1024 * 1024
 
 def submission_receipt(job: object) -> dict:
     error = "Submission could not be confirmed. Inspect existing jobs before retrying."
-    if not isinstance(job, dict) or not isinstance(job.get("status"), str) or not job["status"].strip():
-        raise APIError(error)
     try:
-        return {"job_id": identifier(job.get("id")), "provider_status": job["status"]}
+        job_id = identifier(job.get("id") if isinstance(job, dict) else None)
     except ValueError:
         raise APIError(error) from None
+    if not isinstance(job.get("status"), str) or not job["status"].strip():
+        raise APIError(error, job_id=job_id)
+    return {"job_id": job_id, "provider_status": job["status"]}
 
 
 class UthanaAPI:
@@ -94,11 +95,17 @@ class UthanaAPI:
                         status, "http_error"
                     )
                     raise read_error(category, http_status=status) from None
+                if error.response_truncated and mutation_field == "create_image_to_pose":
+                    raise APIError("Incomplete pose submission response.", http_status=status) from None
                 if status == 429 and isinstance(error.response_data, dict):
                     rejection = graphql_error(error.response_data, mutation_field)
                     if rejection.outcome == "rejected" and rejection.category == "rate_limit":
                         rejection.http_status = status
                         raise rejection from None
+                if status in (401, 403) and mutation_field == "create_image_to_pose" and error.response_data:
+                    rejection = graphql_error(error.response_data, mutation_field)
+                    rejection.http_status = status
+                    raise rejection from None
                 if status in (401, 403):
                     category = "authentication" if status == 401 else "permission"
                     action = (
@@ -122,6 +129,17 @@ class UthanaAPI:
                 error.kind == "uncertain"
                 and error.message.startswith("Mutation response exceeded the configured byte limit")
             )
+            job_id = None
+            if (
+                error.kind == "uncertain"
+                and mutation_field == "create_motion_edit_job"
+                and isinstance(error.response_data, dict)
+            ):
+                # The SDK extracts this ID from the submitted field. Never persist the raw envelope.
+                try:
+                    job_id = identifier(error.response_data.get("job_id"))
+                except ValueError:
+                    pass
             if is_response_too_large:
                 message = "Uthana response exceeded the configured size limit"
             elif error.kind == "uncertain":
@@ -130,6 +148,7 @@ class UthanaAPI:
                 message = "Uthana returned an invalid API response"
             raise APIError(
                 message,
+                job_id=job_id,
                 category="response_too_large" if is_response_too_large else "provider_error",
                 outcome="not_applicable" if read_only else "unknown",
             ) from None
