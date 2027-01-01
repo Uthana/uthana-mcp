@@ -619,15 +619,26 @@ async def test_uncertain_sdk_mutation_results_are_not_misreported_as_size_errors
     assert len(requests) == 1
 
 
-def test_failed_pose_identifies_missing_person_without_exposing_provider_details():
-    job = {
-        "id": "job1",
-        "status": "FAILED",
-        "result": {"exc": "PoseImageError: No person detected at /private/input.png", "result": None},
-    }
+@pytest.mark.parametrize(
+    "message",
+    [
+        "No person detected. Choose an image with a visible person.",
+        "Expected one pose frame. Upload a single still image.",
+        "Could not reconstruct one pose. Choose a clearer image.",
+    ],
+)
+def test_failed_pose_gives_recovery_guidance(message):
+    job = {"id": "job1", "status": "FAILED", "result": {"code": "invalid_input", "exc": message, "result": None}}
     normalized = normalize_job(job)
     assert normalized["state"] == "failed"
-    assert "visible person" in normalized["next_action"]
+    assert message in normalized["next_action"]
+    assert "new request ID" in normalized["next_action"]
+
+
+def test_unknown_pose_failure_does_not_expose_details():
+    failure = {"code": "invalid_input", "exc": "No person detected at /private/input.png", "result": None}
+    normalized = normalize_job({"id": "job1", "status": "FAILED", "result": failure})
+    assert normalized["next_action"] is None
     assert "/private/" not in str(normalized)
 
 
@@ -691,5 +702,21 @@ async def test_image_pose_submission_outcome(is_rejected: bool) -> None:
             assert (failure.value.category, failure.value.outcome) == ("pose_input", "rejected")
         else:
             assert failure.value.outcome == "unknown"
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("job", [{"id": "J1"}, {"id": "", "status": "READY"}])
+async def test_incomplete_pose_receipt_is_unknown(job):
+    def respond(request):
+        return httpx.Response(200, json={"data": {"create_image_to_pose": {"job": job}}})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
     finally:
         await api.close()

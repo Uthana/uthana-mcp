@@ -30,6 +30,16 @@ SHARE_RECOVERY_MESSAGE = (
 MAX_ROBOT_EXPORT_BYTES = 64 * 1024 * 1024
 
 
+def submission_receipt(job: object) -> dict:
+    error = "Submission could not be confirmed. Inspect existing jobs before retrying."
+    if not isinstance(job, dict) or not isinstance(job.get("status"), str) or not job["status"].strip():
+        raise APIError(error)
+    try:
+        return {"job_id": identifier(job.get("id")), "provider_status": job["status"]}
+    except ValueError:
+        raise APIError(error) from None
+
+
 class UthanaAPI:
     def __init__(
         self,
@@ -157,9 +167,7 @@ class UthanaAPI:
             path=f"{field}.job",
             mutation_field=field,
         )
-        if not isinstance(job, dict) or not isinstance(job.get("status"), str) or not job["status"].strip():
-            raise APIError("Edit submission could not be confirmed. Inspect existing jobs before retrying.")
-        return {"job_id": identifier(job.get("id")), "provider_status": job["status"]}
+        return submission_receipt(job)
 
     async def generate(
         self,
@@ -360,8 +368,7 @@ class UthanaAPI:
             mutation_field=field,
         )
         return {
-            "job_id": identifier(job["id"]),
-            "provider_status": job.get("status"),
+            **submission_receipt(job),
             "character_id": character_id,
             "model": "image-to-pose-1.0",
         }
