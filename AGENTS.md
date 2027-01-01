@@ -31,12 +31,12 @@ Apply these conventions to new code and the code you change. Preserve existing p
 
 ## Tests and coverage
 
-Use the checked-in tools and settings rather than introducing a second formatting or test configuration:
+Run `bin/verify` from the repository root before pushing. CI uses the same command. The command checks the review and documentation policies, builds the package in a temporary directory and smoke-tests the installed wheel outside the checkout. Run `uv run --locked bash test.sh` to keep local artifacts in `dist/`.
 
-```sh
-uv sync --locked
-uv run --locked bash ./test.sh
-```
+- Run focused tests while editing. Check related callers and equivalent operations for the same failure.
+- Batch related fixes. Run the full command on the final changes, wait for it to finish and check the exit status before pushing. Rerun after any further changes.
+- Check CI on the pushed commit before requesting hosted review. Local verification covers one environment. CI covers the configured matrix.
+- Inspect a failed job and its logs before retrying. Fix deterministic failures first. Report verification gaps explicitly.
 
 The verification script runs Ruff, Black, isort, Flake8, pytest with coverage, and package builds. Python formatting uses a 120-character line length. Do not hard-wrap Markdown: write each paragraph or list item as one line. Coverage must stay at or above the configured 85% gate, including subprocess coverage. There is no separate mypy gate configured; do not claim type checking ran when it did not.
 

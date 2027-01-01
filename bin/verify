@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+unset UTHANA_API_KEY
+
+uv sync --locked
+uv run --frozen python -m unittest discover -s .github -p 'test_docs_scope.py'
+uv run --frozen python -m unittest discover -s .github/oss-review
+tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
+trap 'rm -rf -- "$tmp"' EXIT
+MCP_BUILD_DIR="$tmp/dist" uv run --frozen bash ./test.sh
+
+# Install only the new wheel, outside the checkout, with the locked dependencies.
+uv export --frozen --no-dev --no-emit-project --no-hashes --format requirements-txt --output-file "$tmp/requirements.txt" >/dev/null
+uv venv --python "$(uv run --frozen python -c 'import sys; print(sys.executable)')" "$tmp/clean"
+bin="$tmp/clean/bin"
+if [[ -x "$bin/python" ]]; then
+  py="$bin/python"
+  smoke="$bin/uthana-mcp-smoke"
+else
+  py="$tmp/clean/Scripts/python.exe"
+  smoke="$tmp/clean/Scripts/uthana-mcp-smoke.exe"
+fi
+uv pip install --refresh-package uthana --python "$py" -r "$tmp/requirements.txt" "$tmp"/dist/*.whl
+(cd "$tmp" && env -u PYTHONPATH "$smoke")

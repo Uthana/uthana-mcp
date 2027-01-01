@@ -46,28 +46,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-      - name: Test scope selection
-        if: runner.os == 'Linux' && env.PYTHON_VERSION == '3.11'
-        run: python -m unittest discover -s .github -p 'test_docs_scope.py'
-      - name: Check source and build package
-        run: |
-          uv sync --locked
-          uv run --frozen bash ./test.sh
-      - name: Install built wheel outside checkout and check protocol
-        run: |
-          uv export --frozen --no-dev --no-emit-project --no-hashes --format requirements-txt --output-file "$RUNNER_TEMP/mcp-requirements.txt"
-          uv venv --python '${{ env.PYTHON_VERSION }}' "$RUNNER_TEMP/mcp-clean"
-          if [ -x "$RUNNER_TEMP/mcp-clean/bin/python" ]; then
-            py="$RUNNER_TEMP/mcp-clean/bin/python"
-            smoke="$RUNNER_TEMP/mcp-clean/bin/uthana-mcp-smoke"
-          else
-            py="$RUNNER_TEMP/mcp-clean/Scripts/python.exe"
-            smoke="$RUNNER_TEMP/mcp-clean/Scripts/uthana-mcp-smoke.exe"
-          fi
-          # Locked sync can use wheel URLs while index metadata predates the SDK release.
-          uv pip install --refresh-package uthana --python "$py" -r "$RUNNER_TEMP/mcp-requirements.txt" dist/*.whl
-          cd "$RUNNER_TEMP"
-          env -u PYTHONPATH -u UTHANA_API_KEY "$smoke"
+      - name: Verify package and installed wheel
+        run: bash bin/verify
 
   ubuntu-312:
     name: package (ubuntu-latest, 3.12)
