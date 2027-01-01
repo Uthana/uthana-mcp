@@ -19,7 +19,7 @@ def literal(node: ast.AST) -> bool:
 def normalized(source: bytes, path: PurePosixPath) -> tuple[str, list[tuple[int, str]]]:
     text = source.decode("utf-8")
     directives = [
-        (token.start[0], token.string)
+        (token.start[0], token.line)
         for token in tokenize.generate_tokens(io.StringIO(text).readline)
         if token.type == tokenize.COMMENT and DIRECTIVE.search(token.string)
     ]

@@ -59,11 +59,16 @@ def normalize_job(job: dict) -> dict:
         ):
             next_action = f"{message} Submit the replacement image with a new request ID."
     # Unwrap only known job envelopes; never mistake arbitrary nested character IDs for motions.
-    for _ in range(4):
-        if isinstance(result, dict) and "result" in result:
-            result = object_value(result["result"])
-        else:
+    warnings = []
+    for depth in range(5):
+        if not isinstance(result, dict):
             break
+        warning = result.get("warning")
+        if isinstance(warning, str) and warning.strip() and warning not in warnings:
+            warnings.append(warning)
+        if depth == 4 or "result" not in result:
+            break
+        result = object_value(result["result"])
     motion_id = None
     if isinstance(result, dict):
         motion_id = result.get("motion_id") or result.get("id")
@@ -82,11 +87,7 @@ def normalize_job(job: dict) -> dict:
         "provider_status": status,
         "state": state,
         "motion_id": motion_id,
-        **(
-            {"warning": result["warning"]}
-            if state == "complete" and isinstance(result, dict) and isinstance(result.get("warning"), str)
-            else {}
-        ),
+        **({"warning": "\n".join(warnings)} if state == "complete" and warnings else {}),
         "terminal": terminal,
         "poll_after_seconds": None if terminal else 15,
         "credits_used": None,
