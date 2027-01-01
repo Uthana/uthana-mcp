@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -30,7 +30,6 @@ GITHUB_TIMEOUT_SECONDS = 40
 RESPONSE_LIMIT_BYTES = 256_000
 OUTPUT_LIMIT_TOKENS = 8_000
 MAX_FINDINGS_PER_REVIEW = 20
-MAX_TRACKED_FINDINGS = 20
 MAX_TEXT_CHARACTERS = 700
 COMMENT_LIMIT_CHARACTERS = 60_000
 GITHUB_COMPARE_FILE_LIMIT = 300
@@ -54,6 +53,7 @@ class Report(TypedDict):
     request: int
     stale: bool
     findings: list[Finding]
+    last_id: NotRequired[int]
 
 
 def obj(value: object) -> dict[str, object]:
@@ -139,9 +139,27 @@ def safe_text(value: str) -> str:
     return html.escape(" ".join(value.split())).replace("@", "&#64;").replace("[", "&#91;").replace("]", "&#93;")
 
 
+def last_id(report: Report) -> int:
+    # Existing reports contain every ID. After compaction the highest ID may be resolved.
+    return max(report.get("last_id", 0), max((item["id"] for item in report["findings"]), default=0))
+
+
+def resolved_ranges(open_findings: list[Finding], highest: int) -> str:
+    # IDs are consecutive and only explicit verification removes a finding.
+    start = 1
+    ranges = []
+    for stop in sorted(item["id"] for item in open_findings) + [highest + 1]:
+        if start < stop:
+            ranges.append(str(start) if start == stop - 1 else f"{start}–{stop - 1}")
+        start = stop + 1
+    return ", ".join(ranges)
+
+
 def display(repo: str, pr: dict[str, object], report: Report) -> str:
-    encoded = base64.b64encode(json.dumps(report, separators=(",", ":")).encode()).decode()
     open_findings = [finding for finding in report["findings"] if finding["resolved"] is None]
+    highest = last_id(report)
+    compact = {**report, "last_id": highest, "findings": open_findings}
+    encoded = base64.b64encode(json.dumps(compact, separators=(",", ":"), ensure_ascii=False).encode()).decode()
     status = (
         "⏳ Review out of date"
         if report["stale"]
@@ -157,15 +175,12 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
         "",
     ]
     for priority, (label, icon) in SEVERITIES.items():
-        matching = [finding for finding in report["findings"] if finding["severity"] == priority]
+        matching = [finding for finding in open_findings if finding["severity"] == priority]
         if not matching:
             continue
         lines.extend((f"### {label}", ""))
         for finding in matching:
-            resolved = finding["resolved"]
-            title = (
-                f"🟢 [Resolved] {safe_text(finding['title'])}" if resolved else f"{icon} {safe_text(finding['title'])}"
-            )
+            title = f"{icon} {safe_text(finding['title'])}"
             path = quote(finding["path"], safe="/")
             url = f"https://github.com/{repo}/blob/{finding['head']}/{path}#L{finding['line']}"
             # Use explicit IDs since Markdown renumbers ordinary lists.
@@ -174,10 +189,11 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
                     f"**{finding['id']}. {title}**",
                     f"[{safe_text(finding['path'])}#L{finding['line']}]({url})",
                     f"{safe_text(finding['detail'])}",
-                    f"Verified at `{resolved}`." if resolved else "",
                     "",
                 )
             )
+    if resolved := resolved_ranges(open_findings, highest):
+        lines.extend((f"Resolved findings: {resolved}. See the verified `/codex resolve` requests for revisions.", ""))
     lines.append("Review covers the public change and supplied repository context. CI and merge approval are separate.")
     body = "\n".join(lines)
     if len(body) > COMMENT_LIMIT_CHARACTERS:
@@ -310,10 +326,10 @@ def request_findings(
 
 
 def reconcile(
-    *, previous: list[Finding], findings: list[dict[str, object]], patches: dict[str, str], head: str
+    *, previous: list[Finding], findings: list[dict[str, object]], patches: dict[str, str], head: str, highest: int = 0
 ) -> list[Finding]:
     updated = {finding["id"]: finding for finding in previous}
-    next_id = max(updated, default=0) + 1
+    next_id = max(highest, max(updated, default=0)) + 1
     seen = set()
     if len(findings) > MAX_FINDINGS_PER_REVIEW:
         raise ValueError("OpenAI returned too many review findings.")
@@ -356,8 +372,6 @@ def reconcile(
             id=finding_id, path=path, line=line, severity=severity, head=head, title=title, detail=detail, resolved=None
         )
         seen.add(finding_id)
-    if len(updated) > MAX_TRACKED_FINDINGS:
-        raise ValueError("The review report has too many tracked findings. Review this change manually.")
     return list(updated.values())
 
 
@@ -400,12 +414,14 @@ def run_review(repo: str, number: int, *, request_id: int | None) -> None:
     findings = request_findings(
         patches=patches, context=context, earlier=[item for item in earlier if not item["resolved"]]
     )
+    highest = last_id(previous) if previous else 0
     report = Report(
+        last_id=highest,
         base=base,
         head=head,
         request=request_id or 0,
         stale=False,
-        findings=reconcile(previous=earlier, findings=findings, patches=patches, head=head),
+        findings=reconcile(previous=earlier, findings=findings, patches=patches, head=head, highest=highest),
     )
     current = pr_data(repo, number)
     if revisions(current) != (base, head) or current.get("state") != "open":

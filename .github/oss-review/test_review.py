@@ -1,5 +1,7 @@
+import base64
+import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 import review
 
@@ -53,6 +55,52 @@ class FindingTests(unittest.TestCase):
         self.assertEqual(
             [(item["id"], item["head"], item["resolved"]) for item in actual], [(1, HEAD, None), (2, OLD, None)]
         )
+
+    def test_full_history_round_trip_keeps_open_ids_and_allocates_above_resolved_ids(self) -> None:
+        earlier = [{**finding(number=i), "resolved": HEAD if i not in (3, 17) else None} for i in range(1, 21)]
+        original = {**report(), "findings": earlier}
+        marker = review.REPORT_MARKER + base64.b64encode(json.dumps(original).encode()).decode() + " -->"
+        comment = {"body": marker, "user": {"id": review.ACTIONS_BOT_ID}, "id": 7}
+        new = {"path": PATH, "line": 2, "severity": "high", "title": "New", "detail": "Detail"}
+        with patch.object(review, "pages", return_value=[comment]):
+            _, old = review.report_comment(REPO, 62)
+            comment["body"] = review.display(REPO, pull(), old)
+            _, compact = review.report_comment(REPO, 62)
+        self.assertEqual(compact["findings"], [finding(number=3), finding(number=17)])
+        self.assertIn("Resolved findings: 1–2, 4–16, 18–20", comment["body"])
+        self.assertNotIn("🚀", comment["body"])
+        with patch.object(review, "pr_data", return_value=pull()), patch.object(
+            review, "report_comment", return_value=(7, compact)
+        ), patch.object(review, "comparison", return_value={PATH: PATCH}), patch.object(
+            review, "collect_context", return_value={}
+        ), patch.object(review, "request_findings", return_value=[new]), patch.object(
+            review, "persist"
+        ) as publish, patch.object(review, "react"), patch.dict(
+            review.os.environ, {"GITHUB_STEP_SUMMARY": "summary"}
+        ), patch.object(review.Path, "open", mock_open()):
+            review.run_review(REPO, 62, request_id=4)
+        self.assertEqual([item["id"] for item in publish.call_args.kwargs["report"]["findings"]], [3, 17, 21])
+
+    def test_all_resolved_history_keeps_the_last_id_on_refresh(self) -> None:
+        resolved = {**report(), "last_id": 150, "findings": []}
+        text = review.display(REPO, pull(), resolved)
+        self.assertIn("Resolved findings: 1–150", text)
+        self.assertIn("🚀", text)
+        self.assertNotIn("🚀", review.display(REPO, pull(), {**resolved, "stale": True}))
+
+    def test_only_single_run_is_limited_to_twenty(self) -> None:
+        item = {"path": PATH, "line": 2, "severity": "high", "title": "New", "detail": "Detail"}
+        result = review.reconcile(previous=[finding()], findings=[item] * 20, patches={PATH: PATCH}, head=HEAD)
+        self.assertEqual(len(result), 21)
+        self.assertEqual(review.display(REPO, pull(), {**report(), "findings": result}).count("🔴"), 21)
+        with self.assertRaisesRegex(ValueError, "too many review findings"):
+            review.reconcile(previous=[], findings=[item] * 21, patches={PATH: PATCH}, head=HEAD)
+
+    def test_open_report_that_cannot_fit_fails_without_publishing(self) -> None:
+        large = [{**finding(number=i), "detail": "x" * 700} for i in range(1, 51)]
+        with patch.object(review, "github") as github, self.assertRaisesRegex(ValueError, "size limit"):
+            review.persist(REPO, 62, pr=pull(), report={**report(), "findings": large}, comment_id=7)
+        github.assert_not_called()
 
     def test_invalid_model_line_cannot_publish_a_clean_report(self) -> None:
         new = {"path": PATH, "line": 1, "severity": "high", "title": "Title", "detail": "Detail"}
