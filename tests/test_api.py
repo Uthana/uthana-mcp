@@ -38,7 +38,7 @@ async def test_edit_receipt_and_warning(tmp_path):
         with pytest.raises(ValueError, match="different arguments"):
             await ops.edit("wave-1", "m2", "Wave higher", "c1")
         assert len(submissions) == 1
-        assert submissions[0]["character"] == "c1" and submissions[0]["motion"] == "m1"
+        assert submissions[0]["character_id"] == "c1" and submissions[0]["motion_id"] == "m1"
         job = await api.job("J1")
         assert job["motion_id"] == "m2" and job["warning"] == "Check the wrist."
     finally:

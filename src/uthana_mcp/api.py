@@ -153,19 +153,12 @@ class UthanaAPI:
             ) from None
 
     async def edit(self, *, motion_id: str, prompt: str, character_id: str | None) -> dict:
-        field = "create_motion_edit_job"
         job = await self._call(
-            self.client._graphql,
-            """
-            mutation CreateMotionEditJob($motion: ID!, $prompt: String!, $character: ID) {
-                create_motion_edit_job(motion_id: $motion, prompt: $prompt, character_id: $character) {
-                    job { id status }
-                }
-            }
-            """,
-            {"motion": motion_id, "prompt": prompt, "character": character_id},
-            path=f"{field}.job",
-            mutation_field=field,
+            self.client.motions.create_edit_job,
+            motion_id,
+            prompt,
+            character_id=character_id,
+            mutation_field="create_motion_edit_job",
         )
         return submission_receipt(job)
 
