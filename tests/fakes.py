@@ -184,6 +184,12 @@ class FakeAPI:
         self.calls.append(("image_pose", args))
         return {"job_id": "posejob1", "character_id": args["character_id"]}
 
+    async def mirror(self, motion_id, name):
+        self.calls.append(("mirror", {"motion_id": motion_id, "name": name}))
+        source = self.motions[motion_id]
+        self.motions["mirrored1"] = native("mirrored1", count=source["frame_count"], fps=source["fps"])
+        return {"motion_id": "mirrored1"}
+
     async def video(self, filename, content, name, model, *, trim=None):
         args = {"filename": filename, "content": content, "name": name, "model": model}
         if trim is not None:

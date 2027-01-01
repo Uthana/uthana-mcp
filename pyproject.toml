@@ -19,7 +19,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "uthana>=0.10.5,<0.12",
+    "uthana>=0.11.0,<0.12",
     "mcp==1.30.0",
     "httpx==0.28.1",
     "starlette==1.9.0",
@@ -28,6 +28,9 @@ dependencies = [
     "python-dotenv==1.2.3",
 ]
 
+
+[tool.uv.sources]
+uthana = { git = "https://github.com/Uthana/uthana-python-client", rev = "5e1106b55c300b8c6080c92d777df5b1e0cfd4f8" }
 
 [dependency-groups]
 dev = [

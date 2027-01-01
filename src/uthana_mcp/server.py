@@ -445,6 +445,7 @@ def create_server(
                 "locomotion-1.0",
                 "motion-edit-1.0",
                 "stitch-loop-2.0",
+                "mirror-motion",
                 "autorig",
                 "character-gen-1.0",
             ],
@@ -815,6 +816,31 @@ def create_server(
             ),
             "create_looped_motion",
         )
+
+    @tool(annotations=WRITE)
+    async def mirror_motion(
+        request_id: Annotated[
+            Id,
+            Field(
+                description="Client-chosen durable idempotency key, 1-128 letters, digits, underscores, or hyphens. Reuse only for the same operation and arguments; follow workflow recovery before retrying."
+            ),
+        ],
+        motion_id: Annotated[Id, Field(description="Existing Uthana motion ID to mirror.")],
+        name: Annotated[
+            Name | None,
+            Field(
+                description="Name for the mirrored motion, 1-200 characters; omit to use the source name followed by (mirrored)."
+            ),
+        ] = None,
+        ctx: Context = None,
+    ) -> dict[str, Any]:
+        """Create a left-to-right mirrored (flipped) copy of a motion as a new motion. Left and right swap for the
+        whole body: a right-handed action becomes left-handed, and a step or turn to the left goes right. It cannot
+        reverse a swing and keep the weapon in the same hand. The source is kept, and length and FPS stay the same.
+        Charged per second of output; see estimate_model_cost with mirror-motion. Allow at least 420 seconds in
+        the host. Reports MCP progress when requested.
+        """
+        return await with_progress(ctx, ops().mirror(request_id, motion_id, name), "mirror_motion")
 
     @tool(annotations=WRITE)
     async def stitch(

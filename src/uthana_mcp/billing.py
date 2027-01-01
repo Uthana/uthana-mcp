@@ -23,6 +23,7 @@ PUBLISHED_MODELS = {
     "locomotion-1.0": "locomotion",
     "motion-edit-1.0": "motion-edit-1.0",
     "stitch-loop-2.0": "stitch-loop",
+    "mirror-motion": "mirror-motion",
     "autorig": "autorig",
     "character-gen-1.0": "character-gen-1.0",
 }
@@ -85,6 +86,7 @@ def receipt_billing(operation, args):
         "edit": "motion-edit-1.0",
         "loop": "stitch-loop-2.0",
         "stitch": "stitch-loop-2.0",
+        "mirror": "mirror-motion",
     }.get(operation)
     # The backend charges auto-rig only when it builds a skeleton for an unrigged mesh. Choosing a
     # target skeleton adds nothing, and converting an already-rigged character (rerig_target without

@@ -1,6 +1,6 @@
 # API coverage
 
-The MCP exposes 40 local tools and 41 hosted tools. The hosted server adds `get_artifact_download`.
+The MCP exposes 41 local tools and 42 hosted tools. The hosted server adds `get_artifact_download`.
 
 Agents can ask the server directly: `get_capabilities` and the `uthana://capabilities` resource return a read-only catalog of every reviewed Uthana operation with its status (`available`, `platform_only`, `planned`, `not_offered`), models, limits, required access, documentation link, this server's version, environment and registered tools, plus optional account eligibility for priced models. The catalog lives in `src/uthana_mcp/capabilities.py`; update it with any tool change (a test fails if a tool is missing from it).
 
@@ -16,6 +16,7 @@ Agents can ask the server directly: `get_capabilities` and the `uthana://capabil
 | Character from image | Image preparation and generation | PNG/JPEG, organization upload limit, 16 megapixels, one frame |
 | Character from prompt | Preview images, then finalize one preview | A preview can be finalized by only one request ID |
 | Existing-motion loop | Simplified loop preview API | Contract may change |
+| Mirroring | `mirror_motion` saves a left-to-right mirrored copy | Swaps handedness; requires the Python client release with `motions.mirror` |
 | Two-clip stitching | `stitch` accepts two flat motion steps with server sampling and alignment | Requires the flat-contract backend and Python client 0.8.0; see [stitching](stitching.md) |
 | Prompt-based edits | `edit_motion` and `get_job` return a new motion and any warning | Up to 2,000 characters per prompt |
 | Native motion edits | Trim and register edited GLTF | Custom pose editing belongs to host tools |

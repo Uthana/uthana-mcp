@@ -15,6 +15,7 @@ Uthana charges for creating motion and characters. Looking things up, estimating
 | Image-to-Pose 1.0 | `generate_pose_from_image` | $0.025 / pose | One charge per successful pose |
 | Locomotion 1.0 | `generate_locomotion` | $0.02 / s | Seconds of generated motion; length follows strides, not a requested duration |
 | Stitching and looping 2.0 | `stitch`, `create_looped_motion` | $0.01 / s | Seconds of the new motion, including transition frames |
+| Mirroring | `mirror_motion` | $0.005 / s | Seconds of the new motion, the same length as the source |
 | Auto-rigging | `upload_character` when Uthana auto-rigs a mesh that has no rig (`auto_rig=true`) | $0.15 / rig | Charged only when auto-rigging runs; choosing `rerig_target` during auto-rig adds nothing |
 | Character generation | `create_character_from_image`, `create_character_from_prompt` | $0.75 / character | One charge per finished character |
 
