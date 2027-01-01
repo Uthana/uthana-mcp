@@ -306,7 +306,7 @@ def create_server(
         model: Annotated[
             Ttm3Model,
             Field(
-                description="text-to-motion-3.0 (3.0, $0.10/s), text-to-motion-3.0-lite (3.0 Lite, $0.10/s), or text-to-motion-3.0-mini (3.0 Mini, $0.075/s)."
+                description="text-to-motion-3.0 (3.0), text-to-motion-3.0-lite (3.0 Lite), or text-to-motion-3.0-mini (3.0 Mini)."
             ),
         ] = "text-to-motion-3.0",
         fast: Annotated[
@@ -568,8 +568,9 @@ def create_server(
             Id, Field(description="Character used for pose playback and download. Defaults to Tar.")
         ] = TAR,
     ) -> dict[str, Any]:
-        """Submit one selected PNG, JPEG or WebP (20 MiB, 20 MP) for a saved static pose.
-        Costs $0.025 on success. Poll get_job, then download for the selected character.
+        """Turn a photo into a single frame of 3D body and hand motion for a character.
+        Submit one PNG, JPEG or WebP up to 20 MiB and 20 megapixels. Poll get_job for the motion ID.
+        Uthana charges for each saved pose. See https://uthana.com/pricing for current rates.
         If interrupted or the image is unavailable, use get_request_status with the original request ID.
         If pending or unknown, use list_jobs(method="ImageToPose") to find the original job. Do not resubmit.
         """

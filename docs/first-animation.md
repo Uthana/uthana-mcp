@@ -8,18 +8,9 @@ Tar is provided under the [Tar Demo Asset License](../examples/tar/LICENSE.md) f
 
 ## What this walkthrough costs
 
-One paid step: generating a four-second wave with Text-to-Motion 3.0 at $0.10 per second of generated motion. Everything else is free.
+With Tar on a pay-as-you-go account, you pay for generating the wave. Checking your balance, estimating the cost, previewing the motion and downloading it are free. Subscription accounts may have a monthly download allowance. If you bring your own unrigged character, auto-rigging also incurs a charge.
 
-| Step | Cost |
-| --- | --- |
-| Check your balance, estimate the cost | Free |
-| Generate a four-second wave with Text-to-Motion 3.0 | About $0.40 (the clip is 4.04 seconds, so the charge is $0.4042) |
-| Preview frames and the Uthana viewer link | Free |
-| Export the same motion as FBX with mesh | Free |
-| Fresh download link, or fetching the file again | Free; no new export |
-| **Total** | **About $0.40** |
-
-New accounts start with $5 of free credit, which covers this walkthrough. The credit is spent at the normal rates. If you ask for another generation or a retry, that is charged again; getting the same result back is not. Your assistant provider's own charges, if any, are separate. Older subscription plans use a monthly download allowance for exports instead. See [what each operation costs](pricing.md) for every tool and account type.
+Ask for an estimate before starting. The final charge depends on how many seconds of motion Uthana generates. See [uthana.com/pricing](https://uthana.com/pricing) for current rates and [how Uthana bills each operation](pricing.md) for details.
 
 ## Prepare
 
@@ -43,19 +34,17 @@ To practice uploading with the bundled Tar GLB, use `auto_rig=false`; it is alre
 
 ## Step 1: generate a wave
 
-> Use Uthana's built-in Tar character (cXi2eAP19XwQ) and Text-to-Motion 3.0 to create a four-second wave. Estimate the price first, then generate one motion if the estimate is at most $0.50. Show preview frames and the link to view the saved motion. If interrupted, recover the existing request rather than generate another.
+> Use Uthana's built-in Tar character (cXi2eAP19XwQ) and Text-to-Motion 3.0 to create a four-second wave. Show me the estimated cost first. Wait for my approval before generating one motion. Show preview frames and the link to view the saved motion. If interrupted, recover the existing request rather than generate another.
 
 What to expect:
 
-- **Estimate:** $0.40 for four seconds at $0.10 per second.
-- **Wait:** This example uses Text-to-Motion 3.0 and typically takes about 2–4 minutes. The requested clip length is four seconds; actual output duration may vary slightly.
-- **Preview:** frames of Tar raising the right hand to head height, waving, and lowering it. Hosted connections also return a link that opens the motion in the Uthana app.
+- **Estimate** — Check the model and the cost for four seconds. Approve the estimate to start generation.
+- **Wait** — This example uses Text-to-Motion 3.0 and typically takes about 2–4 minutes. The requested clip length is four seconds; actual output duration may vary slightly.
+- **Preview** — frames of Tar raising the right hand to head height, waving, and lowering it. Hosted connections also return a link that opens the motion in the Uthana app.
 
 ![Unedited preview frames of Tar waving](images/first-animation-tar-wave.jpg)
 
 Generated motion varies from run to run. Following these steps gives you the same workflow, settings, and kind of result, not an identical animation. If the wave is not what you wanted, ask for another one; that is a new generation and is charged again.
-
-The $0.50 is an instruction your assistant follows. Uthana does not enforce a per-request budget. Auto top-up is off unless you turn it on.
 
 ## Step 2: export the same motion
 

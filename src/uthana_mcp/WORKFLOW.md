@@ -56,7 +56,7 @@ Preserve the requested action and respect a chosen model. Otherwise choose the t
 
 A locomotion set for a game character controller is usually: an idle (`generate_motion`, then `create_looped_motion`), walk and run cycles from `generate_locomotion` at two `move_speed` values across the directions the controller needs, all in one `style_id` on the same character, and optional transitions with `stitch`. Path-following locomotion is planned and not available; for a character that walks somewhere and then acts, use `generate_motion`.
 
-`generate_motion` defaults to Text-to-Motion 3.0 (`text-to-motion-3.0`, $0.10 per second, 4-10 seconds, default 4) unless a model is specified. The Uthana web app defaults to 3.0 Lite, and direct API requests require a model. `model` also accepts 3.0 Lite (`text-to-motion-3.0-lite`, $0.10 per second) and 3.0 Mini (`text-to-motion-3.0-mini`, $0.075 per second); both default to 5 seconds. The backend rounds explicit durations to whole seconds and clamps them to the model's range. Lite and Mini support requested durations of 5-10 seconds; shorter requests are raised to 5 seconds rather than rejected. Estimates use the adjusted duration; the final charge is based on the motion actually generated.
+`generate_motion` defaults to Text-to-Motion 3.0 (`text-to-motion-3.0`, 4-10 seconds, default 4) unless a model is specified. The Uthana web app defaults to 3.0 Lite, and direct API requests require a model. `model` also accepts 3.0 Lite (`text-to-motion-3.0-lite`) and 3.0 Mini (`text-to-motion-3.0-mini`); both default to 5 seconds. The backend rounds explicit durations to whole seconds and clamps them to the model's range. Lite and Mini support requested durations of 5-10 seconds; shorter requests are raised to 5 seconds rather than rejected. Estimates use the adjusted duration; the final charge is based on the motion actually generated.
 
 V1 and V2 do not generate finger animation; Text-to-Motion 3.0 does. Choose Text-to-Motion 3.0 (not 3.0 Lite or 3.0 Mini) when finger motion matters, including for a placeholder or previz that needs animated fingers.
 
@@ -66,12 +66,16 @@ These inference times are approximate expectations, not guarantees, generated mo
 
 Text generation defaults to Tar. V2 defaults to four seconds and accepts 4-10 seconds in 0.4-second increments. V3 uses the model-specific defaults and backend duration normalization described above. Both accept at most 1000 prompt characters. Explain effective duration adjustments; never silently substitute a different motion or model.
 
+Image-to-Pose converts a photo into one frame of 3D body and hand motion. Use it when the user wants a character to hold a pose. For movement over time, use video-to-motion.
+
 To save a pose, ask for one PNG, JPEG or WebP still showing a clearly visible person (up to 20 MiB and 20 megapixels). Call `generate_pose_from_image` with the user’s selected image.
 
 - On hosted MCP, pass the attachment as `input_file`. If the chat client cannot pass attachments, ask the user to upload the image through the Uthana file portal (`/files`). Pass the returned handle as `input_file`.
 - On local stdio, pass a `file_path` under `UTHANA_MCP_INPUT_DIR`.
 
 Poll `get_job` with the returned job ID. If it reports “No person detected,” ask for a clearer image and submit it with a new `request_id`.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 V2M accepts up to **1,902 processing frames** per clip. The maximum duration in seconds depends on the processing frame rate.
 

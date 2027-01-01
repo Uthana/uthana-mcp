@@ -89,7 +89,7 @@ OPERATIONS = [
         tools=["generate_motion", "get_job"],
         docs=f"{DOCS}/capabilities/text-to-motion",
         access=PRICED,
-        summary="Choose 3.0 or 3.0 Lite ($0.10/s) or 3.0 Mini ($0.075/s). 3.0 includes finger animation. Returns a job.",
+        summary="Choose 3.0, 3.0 Lite or 3.0 Mini. Use 3.0 for finger animation. Poll the returned job.",
         models=["text-to-motion-3.0", "text-to-motion-3.0-lite", "text-to-motion-3.0-mini"],
         limits=[
             "Backend rounds and clamps duration: 3.0 4-10 seconds (default 4); 3.0 Lite and 3.0 Mini 5-10 seconds (default 5), shorter requests raised to 5 seconds; estimates use the adjusted duration, the final charge the motion actually generated",
@@ -125,7 +125,7 @@ OPERATIONS = [
         limits=["One still PNG, JPEG or WebP up to 20 MiB and 20 megapixels"],
         docs=f"{DOCS}/capabilities/image-to-pose",
         access=PRICED,
-        summary="Save a single human pose for a character. Returns a job ID. $0.025 per successful pose.",
+        summary="Turn a photo into one frame of 3D body and hand motion. Poll the job for the saved motion ID.",
         models=["image-to-pose-1.0"],
     ),
     _op(

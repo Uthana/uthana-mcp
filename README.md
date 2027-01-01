@@ -25,7 +25,7 @@ https://mcp.uthana.com/mcp
 
 Sign in with your Uthana account and approve the requested permissions. Hosted setup needs no installation or API key. Start by asking: “Show my Uthana account’s available balance and allowances. Don’t create or change anything.”
 
-See the [setup guide](https://uthana.com/mcp/setup) for Codex desktop/CLI, Claude desktop/web, Claude Code CLI, and Cursor setup, file uploads, downloads, and troubleshooting. The [technical reference](https://uthana.com/docs/api/capabilities/hosted-mcp) covers sign-in details, the client compatibility table, and recovery. Normal client approval prompts and Uthana pricing apply.
+See the [setup guide](https://uthana.com/mcp/setup) for Codex desktop/CLI, Claude desktop/web, Claude Code CLI, and Cursor setup, file uploads, downloads, and troubleshooting. The [technical reference](https://uthana.com/docs/api/capabilities/hosted-mcp) covers sign-in details, the client compatibility table, and recovery. Normal client approval prompts apply. See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 Tar, Ava, and Manny (also called Manny Fingers) are available to every user, so you can start animating without uploading a character. See the [first-animation walkthrough](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md).
 
@@ -98,8 +98,8 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 
 | Tool | What it does |
 | --- | --- |
-| `edit_motion` | Change a motion with a prompt. Each saved edit costs $0.50, including edits saved with a warning. |
-| `generate_pose_from_image` | Save a pose from one still image. Each successful pose costs $0.025. |
+| `edit_motion` | Change a motion with a prompt. Uthana charges for each saved edit, including edits saved with a warning. |
+| `generate_pose_from_image` | Turn a photo into one frame of 3D body and hand motion. Only saved poses incur a charge. |
 | `list_jobs` | Find recent jobs. Specify `method="ImageToPose"` to include pose jobs. |
 | `generate_motion` | Text-to-Motion 3.0, 3.0 Lite or 3.0 Mini via `model`. Returns a job ID |
 | `generate_motion_v2` | Text-to-motion V2: fast placeholders and previz. Returns a motion ID |
@@ -119,7 +119,7 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 | `preview_character_from_prompt` | Preview images for a character description |
 | `create_character_from_prompt` | Rig the preview you chose |
 | `create_looped_motion` | Closed or open loop of an existing motion |
-| `mirror_motion` | Swap left and right across the whole body. The copy costs $0.005 per second. |
+| `mirror_motion` | Swap left and right across the whole body. Uthana bills per second of the copy. |
 | `stitch` | Join two motion objects with server preparation |
 | `list_characters` | Character names and dates; newest-first browsing, sorting and cursor pages |
 | `list_motions` | Motion names and dates; newest-first browsing, sorting and cursor pages |
@@ -144,13 +144,19 @@ To change a wave, call `edit_motion` with the source `motion_id`, a new `request
 
 Poll `get_job` with the returned `job_id`. When `state` is `complete`, preview the new `motion_id` and check for a `warning`. The source is unchanged. For another change, use the new motion ID and a fresh request ID.
 
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Save a pose from an image
+
+Image-to-Pose turns a photo of a person into a 3D pose you can apply to a character. Uthana estimates the position of the body and hands and saves it as a single frame in your motion library. For example, you can use a photo of someone waving to set your character’s starting pose.
 
 Choose one PNG, JPEG or WebP still up to 20 MiB and 20 megapixels. Use a clear view of one person. If several people appear, Uthana selects the largest person it tracks.
 
 Call `generate_pose_from_image` with a new `request_id`, a `name` and the image. Locally, pass a `file_path` under `UTHANA_MCP_INPUT_DIR`. On a hosted connection, pass the uploaded file handle as `input_file`. Set `character_id` to choose the download character. It defaults to Tar.
 
 Poll `get_job` for the saved motion ID. If the job reports “No person detected,” choose a clearer image and use a new request ID.
+
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Recover a missing edit or pose response
 
@@ -210,6 +216,8 @@ Choose ranges that fit your source motions and leave the required transition con
 
 Each example makes a separate mutation. Use a distinct request ID for different arguments; recover an uncertain request before retrying. See [stitching](https://github.com/Uthana/uthana-mcp/blob/main/docs/stitching.md) for the full contract.
 
+See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
+
 ## Documentation
 
 - [Workflow and recovery](https://github.com/Uthana/uthana-mcp/blob/main/src/uthana_mcp/WORKFLOW.md)
@@ -220,7 +228,7 @@ Each example makes a separate mutation. Use a distinct request ID for different 
 - [Hosted integration for operators](https://github.com/Uthana/uthana-mcp/blob/main/docs/hosting.md)
 - [First animation and export](https://github.com/Uthana/uthana-mcp/blob/main/docs/first-animation.md)
 - [Blender import, playback, and multiple clips](https://github.com/Uthana/uthana-mcp/blob/main/docs/blender.md)
-- [What each operation costs](https://github.com/Uthana/uthana-mcp/blob/main/docs/pricing.md)
+- [How Uthana bills each operation](https://github.com/Uthana/uthana-mcp/blob/main/docs/pricing.md)
 - [Operational checks](https://github.com/Uthana/uthana-mcp/blob/main/docs/operations.md)
 - [Contributing](https://github.com/Uthana/uthana-mcp/blob/main/CONTRIBUTING.md)
 
