@@ -62,6 +62,15 @@ jobs:
       - name: Build release artifacts
         if: steps.detect.outputs.should_release == 'true' || github.event_name == 'workflow_dispatch'
         run: uv build --clear
+      - name: Verify the wheel with the published SDK
+        if: steps.detect.outputs.should_release == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          wheel_dir="$PWD/dist"
+          cd "$RUNNER_TEMP"
+          python -m venv release-check
+          release-check/bin/python -m pip --isolated install --index-url https://pypi.org/simple "$wheel_dir"/*.whl
+          release-check/bin/python -m pip check
+          env -u PYTHONPATH -u UTHANA_API_KEY release-check/bin/uthana-mcp-smoke
       - name: Publish to PyPI
         if: steps.detect.outputs.should_release == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
         run: |

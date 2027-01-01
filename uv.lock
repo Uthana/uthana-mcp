@@ -1273,7 +1273,7 @@ wheels = [
 [[package]]
 name = "uthana"
 version = "0.11.0"
-source = { git = "https://github.com/Uthana/uthana-python-client?rev=5e1106b55c300b8c6080c92d777df5b1e0cfd4f8#5e1106b55c300b8c6080c92d777df5b1e0cfd4f8" }
+source = { git = "https://github.com/Uthana/uthana-python-client?rev=81f5ae65edfb5aa02f9caf177c33c1c93195f9c9#81f5ae65edfb5aa02f9caf177c33c1c93195f9c9" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx" },
@@ -1316,7 +1316,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "python-dotenv", specifier = "==1.2.3" },
     { name = "starlette", specifier = "==1.9.0" },
-    { name = "uthana", git = "https://github.com/Uthana/uthana-python-client?rev=5e1106b55c300b8c6080c92d777df5b1e0cfd4f8" },
+    { name = "uthana", git = "https://github.com/Uthana/uthana-python-client?rev=81f5ae65edfb5aa02f9caf177c33c1c93195f9c9" },
 ]
 
 [package.metadata.requires-dev]
