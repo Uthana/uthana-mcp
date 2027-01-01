@@ -47,6 +47,11 @@ class Finding(TypedDict):
     resolved: str | None
 
 
+class Resolution(TypedDict):
+    title: str
+    verified: str
+
+
 class Report(TypedDict):
     base: str
     head: str
@@ -54,7 +59,7 @@ class Report(TypedDict):
     stale: bool
     findings: list[Finding]
     last_id: NotRequired[int]
-    resolved_titles: NotRequired[dict[str, str]]
+    resolutions: NotRequired[dict[str, Resolution]]
 
 
 def obj(value: object) -> dict[str, object]:
@@ -160,10 +165,10 @@ def resolved_ranges(open_findings: list[Finding], highest: int) -> str:
 def display(repo: str, pr: dict[str, object], report: Report) -> str:
     open_findings = [finding for finding in report["findings"] if finding["resolved"] is None]
     highest = last_id(report)
-    titles = dict(report.get("resolved_titles", {}))
+    resolutions = dict(report.get("resolutions", {}))
     for item in report["findings"]:
         if item["resolved"] is not None:
-            titles[str(item["id"])] = item["title"]
+            resolutions[str(item["id"])] = Resolution(title=item["title"], verified=item["resolved"])
     status = (
         "⏳ Review out of date"
         if report["stale"]
@@ -200,19 +205,22 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
     lines.append("Review covers the public change and supplied repository context. CI and merge approval are separate.")
     # Keep the newest resolutions that fit. Never evict an open finding to make room.
     while True:
-        compact = {**report, "last_id": highest, "findings": open_findings, "resolved_titles": titles}
+        compact = {**report, "last_id": highest, "findings": open_findings, "resolutions": resolutions}
         encoded = base64.b64encode(json.dumps(compact, separators=(",", ":")).encode()).decode()
         history = []
-        if titles:
+        if resolutions:
             history = ["", "<details><summary>Resolved findings</summary>", ""]
-            history.extend(f"- **{key}** {safe_text(value)}" for key, value in titles.items())
+            for key, resolution in resolutions.items():
+                sha = resolution["verified"]
+                link = f"[{sha[:8]}](https://github.com/{repo}/commit/{sha})"
+                history.append(f"- **{key}** {safe_text(resolution['title'])} (verified at {link})")
             history.append("</details>")
-        if len(titles) < highest - len(open_findings):
-            history.extend(("", "See the comment edit history for older titles."))
+        if len(resolutions) < highest - len(open_findings):
+            history.extend(("", "See the comment edit history for older resolutions."))
         body = "\n".join([f"{REPORT_MARKER}{encoded} -->", *lines, *history])
-        if len(body) <= COMMENT_LIMIT_CHARACTERS or not titles:
+        if len(body) <= COMMENT_LIMIT_CHARACTERS or not resolutions:
             break
-        del titles[next(iter(titles))]
+        del resolutions[next(iter(resolutions))]
     if len(body) > COMMENT_LIMIT_CHARACTERS:
         raise ValueError("The review report exceeded the GitHub comment size limit.")
     return body
@@ -439,7 +447,7 @@ def run_review(repo: str, number: int, *, request_id: int | None) -> None:
     highest = last_id(previous) if previous else 0
     report = Report(
         last_id=highest,
-        resolved_titles=previous.get("resolved_titles", {}) if previous else {},
+        resolutions=previous.get("resolutions", {}) if previous else {},
         base=base,
         head=head,
         request=request_id or 0,

@@ -82,11 +82,14 @@ class FindingTests(unittest.TestCase):
             review.run_review(REPO, 62, request_id=4)
         self.assertEqual([item["id"] for item in publish.call_args.kwargs["report"]["findings"]], [3, 17, 21])
 
-        self.assertEqual(publish.call_args.kwargs["report"]["resolved_titles"]["20"], "Guard the value")
+        self.assertEqual(
+            publish.call_args.kwargs["report"]["resolutions"]["20"], {"title": "Guard the value", "verified": HEAD}
+        )
+        self.assertIn(f"https://github.com/{REPO}/commit/{HEAD}", comment["body"])
 
     def test_history_yields_space_to_open_findings(self) -> None:
-        titles = {str(i): "x" * 700 for i in range(3, 65)}
-        text = review.display(REPO, pull(), {**report(), "last_id": 64, "resolved_titles": titles})
+        titles = {str(i): {"title": "x" * 700, "verified": HEAD} for i in range(3, 65)}
+        text = review.display(REPO, pull(), {**report(), "last_id": 64, "resolutions": titles})
         self.assertIn("comment edit history", text)
         self.assertIn("**64**", text)
         self.assertEqual(text.count("🔴"), 2)
