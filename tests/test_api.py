@@ -45,6 +45,13 @@ async def test_edit_receipt_and_warning(tmp_path):
         await api.close()
 
 
+def test_edit_envelope_preserves_distinct_warnings_only_for_saved_motions():
+    result = {"warning": "Outer", "result": {"warning": "Outer", "result": {"warning": "Inner", "id": "m2"}}}
+    job = {"id": "J1", "status": "FINISHED", "result": result}
+    assert normalize_job(job)["warning"] == "Outer\nInner"
+    assert "warning" not in normalize_job({**job, "status": "FAILED"})
+
+
 def test_edit_price_uses_whole_edits():
     rates = [{"model_key": "motion-edit-1.0", "billing_unit": "edit", "unit_price": "0.50"}]
     assert estimate_cost(rates, "motion-edit-1.0", 2)["estimated_cost_usd"] == "1.0000"
