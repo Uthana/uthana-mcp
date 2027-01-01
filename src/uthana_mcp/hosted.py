@@ -85,6 +85,7 @@ def _requires_write_permission(annotations: ToolAnnotations | None) -> bool:
 def transform_tool(
     function: Callable[..., Any], annotations: ToolAnnotations | None, *, origin: str
 ) -> tuple[Callable[..., Any], dict]:
+    """Expose every file_path parameter as input_file and resolve uploads before calling the tool."""
     signature = inspect.signature(function)
     has_input_file = "file_path" in signature.parameters
     parameters = [

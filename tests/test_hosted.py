@@ -79,6 +79,8 @@ async def test_discovery_auth_origin_and_remote_schema(tmp_path):
             "save_motion",
         ]:
             assert "input_file" in tools[name]["inputSchema"]["properties"]
+            assert "input_file" in tools[name]["inputSchema"]["required"]
+            assert "file_path" not in tools[name]["inputSchema"]["required"]
             assert "file_path" not in tools[name]["inputSchema"]["properties"]
             assert tools[name]["_meta"]["openai/fileParams"] == ["input_file"]
             assert f"{ORIGIN}/files" in tools[name]["description"]
