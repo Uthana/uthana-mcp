@@ -2,7 +2,7 @@
 
 [![PyPI version](https://badge.fury.io/py/uthana-mcp.svg)](https://badge.fury.io/py/uthana-mcp) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Uthana/uthana-mcp/blob/main/LICENSE)
 
-[MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, trim, loop, and stitch motions, and export retargeted animation.
+[MCP](https://modelcontextprotocol.io) connector for [Uthana](https://uthana.com): generate motion from text or video, create characters from prompts, images, or rigged files, edit motions with a prompt, trim, loop, and stitch motions, and export retargeted animation.
 
 Connect to the hosted server with your Uthana account, or run the open-source connector locally with an API key. Your AI client supplies the reasoning model; Uthana provides the animation tools.
 
@@ -98,6 +98,7 @@ Restart your host, then ask it to read Uthana’s workflow, check account access
 
 | Tool | What it does |
 | --- | --- |
+| `edit_motion` | Change an existing motion with a prompt. Choose a new `request_id` for each intended change. Poll `get_job` for the new motion ID and any warning. Charged per saved edit. |
 | `generate_motion` | Text-to-Motion 3.0, 3.0 Lite or 3.0 Mini via `model`. Returns a job ID |
 | `generate_motion_v2` | Text-to-motion V2: fast placeholders and previz. Returns a motion ID |
 | `generate_locomotion` | Walk and run cycles for games and NPCs: about 110 styles, speed, strides, and direction. Preferred over text-to-motion for any gait cycle |

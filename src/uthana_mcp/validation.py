@@ -71,6 +71,11 @@ def normalize_job(job: dict) -> dict:
         "provider_status": status,
         "state": state,
         "motion_id": motion_id,
+        **(
+            {"warning": result["warning"]}
+            if state == "complete" and isinstance(result, dict) and isinstance(result.get("warning"), str)
+            else {}
+        ),
         "terminal": terminal,
         "poll_after_seconds": None if terminal else 15,
         "credits_used": None,

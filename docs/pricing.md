@@ -6,6 +6,7 @@ Uthana charges for creating motion and characters. Looking things up, estimating
 
 | Operation | MCP tool | Rate | What is measured |
 | --- | --- | --- | --- |
+| Motion editing | `edit_motion` | $0.50 / edit | Each saved edit, including saves with warnings |
 | Text-to-Motion 3.0 and 3.0 Lite | `generate_motion` | $0.10 / s | Seconds of generated motion |
 | Text-to-Motion 3.0 Mini | `generate_motion` | $0.075 / s | Seconds of generated motion |
 | Text-to-Motion 2.0 | `generate_motion_v2` | $0.03 / s | Seconds of generated motion |
@@ -16,7 +17,7 @@ Uthana charges for creating motion and characters. Looking things up, estimating
 | Auto-rigging | `upload_character` when Uthana auto-rigs a mesh that has no rig (`auto_rig=true`) | $0.15 / rig | Charged only when auto-rigging runs; choosing `rerig_target` during auto-rig adds nothing |
 | Character generation | `create_character_from_image`, `create_character_from_prompt` | $0.75 / character | One charge per finished character |
 
-The charge uses the length of the motion Uthana actually produced, which can differ slightly from the length you asked for. A four-second Text-to-Motion 3.0 request produces 97 frames at 24 FPS (4.04 seconds), so it is estimated at $0.40 and charged $0.4042.
+For per-second rates, the charge uses the length of the motion Uthana actually produced, which can differ slightly from the length you asked for. A four-second Text-to-Motion 3.0 request produces 97 frames at 24 FPS (4.04 seconds), so it is estimated at $0.40 and charged $0.4042.
 
 A failed generation is not charged. A retry, or another generation of the same prompt, is a new operation and is charged again.
 
@@ -27,7 +28,7 @@ A failed generation is not charged. A retry, or another generation of the same p
 - Reading your account, balance and allowances (`get_usage`), listing and searching your own characters and motions (`list_characters`, `list_motions`), reading motion details and job status.
 - Cost estimates (`estimate_model_cost`). An estimate never starts work.
 - Previews (`get_preview`, `get_preview_frame`).
-- Trimming a motion (`trim_motion`) and saving an edited motion (`save_motion`).
+- Trimming a motion (`trim_motion`) and registering a GLTF you edited yourself (`save_motion`).
 - Uploading an already-rigged character (`upload_character`), including converting its skeleton with `rerig_target`.
 - Exporting a motion you own onto any character you can access (`download_motion`), in any format.
 - Getting a fresh link to an export, or fetching an export that was already made (`get_artifact_download`, `get_request_status`). This reuses the existing file. It does not export or charge again.

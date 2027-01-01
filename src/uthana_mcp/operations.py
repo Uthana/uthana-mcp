@@ -88,6 +88,22 @@ class Operations:
         self.assets = AssetLifecycle(api)
         self.input_directory = Path(input_directory).expanduser().resolve() if input_directory else None
 
+    async def edit(
+        self,
+        request_id: str,
+        motion_id: str,
+        prompt: str,
+        character_id: str | None = None,
+    ) -> dict:
+        args = {
+            "motion_id": identifier(motion_id),
+            "prompt": text(prompt, 2000).strip(),
+            "character_id": identifier(character_id) if character_id is not None else None,
+        }
+        if "\x00" in prompt:
+            raise ValueError("Edit instructions cannot contain NUL")
+        return await self.store.mutation(request_id, "edit", args, lambda: self.api.edit(**args))
+
     async def generate(
         self,
         request_id,

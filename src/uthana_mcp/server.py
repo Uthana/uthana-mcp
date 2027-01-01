@@ -268,6 +268,22 @@ def create_server(
         return result
 
     @tool(annotations=WRITE)
+    async def edit_motion(
+        request_id: Annotated[Id, Field(description="Unique receipt ID. Reuse only for this exact edit.")],
+        motion_id: Annotated[Id, Field(description="Source motion ID to keep and edit as a copy.")],
+        prompt: Annotated[
+            str, Field(min_length=1, max_length=2000, description="What to change and what to preserve.")
+        ],
+        character_id: Annotated[
+            Id | None, Field(description="Optional character whose proportions guide the edit.")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Edit an existing motion with a prompt. Charged per saved edit, including saves with warnings.
+        Poll get_job for the new motion ID and review any warning before using the motion.
+        """
+        return await ops().edit(request_id, motion_id, prompt, character_id)
+
+    @tool(annotations=WRITE)
     async def generate_motion(
         request_id: Annotated[
             Id,
@@ -425,6 +441,7 @@ def create_server(
                 "video-to-motion-2.1",
                 "video-to-motion-3.0",
                 "locomotion-1.0",
+                "motion-edit-1.0",
                 "stitch-loop-2.0",
                 "autorig",
                 "character-gen-1.0",
@@ -434,7 +451,7 @@ def create_server(
         quantity: Annotated[
             Annotated[float, Field(gt=0, le=3600, strict=True)],
             Field(
-                description="Generated output seconds (up to 3600), or a positive whole count of rigs/characters for those capabilities."
+                description="Generated output seconds (up to 3600), or a positive whole count of edits, rigs or characters for those capabilities."
             ),
         ],
     ) -> dict[str, Any]:
@@ -444,8 +461,8 @@ def create_server(
     @tool(annotations=READ)
     async def list_jobs(
         method: Annotated[
-            Literal["TextToMotion", "VideoToMotion", "Other"] | None,
-            Field(description="Optional generation category; omit for all supported categories."),
+            Literal["TextToMotion", "VideoToMotion", "MotionEdit", "ImageToPose", "Other"] | None,
+            Field(description="Filter by one method. ImageToPose jobs appear only when you specify ImageToPose."),
         ] = None,
     ) -> dict[str, Any]:
         """Discover supported jobs from the last 24 hours for your user or organization, newest first.

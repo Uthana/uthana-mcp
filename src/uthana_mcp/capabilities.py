@@ -72,6 +72,17 @@ OPERATIONS = [
         access=READ,
     ),
     _op(
+        "motion_edit",
+        "Edit a motion",
+        status="available",
+        tools=["edit_motion", "get_job"],
+        docs=f"{DOCS}/capabilities/edit-motion",
+        access=PRICED,
+        summary="Describe a change to a motion. Poll the job for a separate motion and any warning. Priced per saved edit.",
+        models=["motion-edit-1.0"],
+        limits=["Prompt up to 2000 characters"],
+    ),
+    _op(
         "text_to_motion_3",
         "Text-to-motion 3.0: 3.0, 3.0 Lite and 3.0 Mini",
         status="available",

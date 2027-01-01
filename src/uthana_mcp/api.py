@@ -142,6 +142,25 @@ class UthanaAPI:
                 "Uthana returned an invalid API response", outcome="not_applicable" if read_only else "unknown"
             ) from None
 
+    async def edit(self, *, motion_id: str, prompt: str, character_id: str | None) -> dict:
+        field = "create_motion_edit_job"
+        job = await self._call(
+            self.client._graphql,
+            """
+            mutation CreateMotionEditJob($motion: ID!, $prompt: String!, $character: ID) {
+                create_motion_edit_job(motion_id: $motion, prompt: $prompt, character_id: $character) {
+                    job { id status }
+                }
+            }
+            """,
+            {"motion": motion_id, "prompt": prompt, "character": character_id},
+            path=f"{field}.job",
+            mutation_field=field,
+        )
+        if not isinstance(job, dict) or not isinstance(job.get("status"), str) or not job["status"].strip():
+            raise APIError("Edit submission could not be confirmed. Inspect existing jobs before retrying.")
+        return {"job_id": identifier(job.get("id")), "provider_status": job["status"]}
+
     async def generate(
         self,
         prompt,

@@ -1284,7 +1284,7 @@ wheels = [
 
 [[package]]
 name = "uthana-mcp"
-version = "0.5.3"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -1318,7 +1318,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "python-dotenv", specifier = "==1.2.3" },
     { name = "starlette", specifier = "==1.9.0" },
-    { name = "uthana", specifier = ">=0.9.0,<0.11" },
+    { name = "uthana", specifier = ">=0.9.0,<0.12" },
 ]
 
 [package.metadata.requires-dev]

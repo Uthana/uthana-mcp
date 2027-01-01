@@ -5,7 +5,49 @@ import pytest
 
 from uthana_mcp.api import APIError, UthanaAPI
 from uthana_mcp.attribution import MCPTransport
+from uthana_mcp.billing import estimate_cost
+from uthana_mcp.operations import Operations
+from uthana_mcp.server import create_server
 from uthana_mcp.validation import motion_metadata, normalize_job
+
+
+async def test_edit_receipt_and_warning(tmp_path):
+    submissions = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        if "create_motion_edit_job" in body["query"]:
+            submissions.append(body["variables"])
+            return httpx.Response(
+                200, json={"data": {"create_motion_edit_job": {"job": {"id": "J1", "status": "READY"}}}}
+            )
+        result = {"result": {"id": "m2", "warning": "Check the wrist."}}
+        return httpx.Response(200, json={"data": {"job": {"id": "J1", "status": "FINISHED", "result": result}}})
+
+    api = UthanaAPI("fake", "uthana.com", transport=httpx.MockTransport(respond))
+    try:
+        ops = Operations(api, tmp_path)
+        tool = create_server(ops)._tool_manager.get_tool("edit_motion")
+        first = await tool.run(
+            {"request_id": "wave-1", "motion_id": "m1", "prompt": "Wave higher", "character_id": "c1"}
+        )
+        assert first["job_id"] == "J1" and first["billing"]["model"] == "motion-edit-1.0"
+        assert (await ops.edit("wave-1", "m1", "Wave higher", "c1"))["replayed"]
+        with pytest.raises(ValueError, match="different arguments"):
+            await ops.edit("wave-1", "m2", "Wave higher", "c1")
+        assert len(submissions) == 1
+        assert submissions[0]["character"] == "c1" and submissions[0]["motion"] == "m1"
+        job = await api.job("J1")
+        assert job["motion_id"] == "m2" and job["warning"] == "Check the wrist."
+    finally:
+        await api.close()
+
+
+def test_edit_price_uses_whole_edits():
+    rates = [{"model_key": "motion-edit-1.0", "billing_unit": "edit", "unit_price": "0.50"}]
+    assert estimate_cost(rates, "motion-edit-1.0", 2)["estimated_cost_usd"] == "1.0000"
+    with pytest.raises(ValueError, match="whole numbers"):
+        estimate_cost(rates, "motion-edit-1.0", 0.5)
 
 
 @pytest.mark.parametrize("token", ["delegated-token", " \tdelegated-token\r\n"])
@@ -357,7 +399,8 @@ async def test_trial_limit_is_rejected_only_with_confirmed_generation_error(is_c
 
 
 @pytest.mark.parametrize("status", ["RUNNING", "FINISHED", "FAILED"])
-async def test_job_discovery_uses_sdk_and_preserves_scope(status):
+@pytest.mark.parametrize("method", ["TextToMotion", "ImageToPose"])
+async def test_job_discovery_uses_sdk_and_preserves_scope(status, method):
     seen = []
 
     def respond(request):
@@ -371,7 +414,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
                         {
                             "id": "j1",
                             "status": status,
-                            "method": "TextToMotion",
+                            "method": method,
                             "created_at": "2026-01-01T00:00:00Z",
                             "started_at": None,
                             "ended_at": None,
@@ -383,7 +426,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
 
     api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
     try:
-        result = await api.jobs("TextToMotion")
+        result = await api.jobs(method)
     finally:
         await api.close()
     job = result["jobs"][0]
@@ -391,7 +434,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
     assert job["created"] == "2026-01-01T00:00:00Z" and job["started"] is None
     assert job["provider_status"] == status
     assert job["state"] == {"RUNNING": "pending", "FINISHED": "unresolved", "FAILED": "failed"}[status]
-    assert seen[0]["variables"] == {"method": "TextToMotion"}
+    assert seen[0]["variables"] == {"method": method}
     assert "query ListJobs" in seen[0]["query"]
     assert "24 hours" in result["scope_note"]
 

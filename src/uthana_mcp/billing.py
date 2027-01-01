@@ -20,6 +20,7 @@ PUBLISHED_MODELS = {
     "video-to-motion-2.1": "video-to-motion-2.1",
     "video-to-motion-3.0": "video-to-motion-3.0",
     "locomotion-1.0": "locomotion",
+    "motion-edit-1.0": "motion-edit-1.0",
     "stitch-loop-2.0": "stitch-loop",
     "autorig": "autorig",
     "character-gen-1.0": "character-gen-1.0",
@@ -33,9 +34,9 @@ def estimate_cost(rates, model, quantity):
     if quantity == 0:
         raise ValueError("quantity must be positive")
     key = PUBLISHED_MODELS[model]
-    expected_unit = "rig" if model == "autorig" else "character" if model == "character-gen-1.0" else "second"
+    expected_unit = {"autorig": "rig", "character-gen-1.0": "character", "motion-edit-1.0": "edit"}.get(model, "second")
     if expected_unit != "second" and quantity != int(quantity):
-        raise ValueError("Rig and character quantities must be whole numbers")
+        raise ValueError("Rig, character and edit quantities must be whole numbers")
     matches = [r for r in rates if r.get("model_key") == key] if isinstance(rates, list) else []
     if len(matches) != 1 or matches[0].get("billing_unit") != expected_unit:
         raise APIError("Published model rate is unavailable or ambiguous; do not assume zero")
@@ -74,6 +75,7 @@ def receipt_billing(operation, args):
         "character_from_prompt": "character-gen-1.0",
         # Text-to-image previews have no published price of their own; leave the charge unmeasured.
         "character_prompt_preview": None,
+        "edit": "motion-edit-1.0",
         "loop": "stitch-loop-2.0",
         "stitch": "stitch-loop-2.0",
     }.get(operation)
