@@ -68,6 +68,7 @@ class FindingTests(unittest.TestCase):
             _, compact = review.report_comment(REPO, 62)
         self.assertEqual(compact["findings"], [finding(number=3), finding(number=17)])
         self.assertIn("Resolved findings: 1–2, 4–16, 18–20", comment["body"])
+        self.assertIn("**20** Guard the value", comment["body"])
         self.assertNotIn("🚀", comment["body"])
         with patch.object(review, "pr_data", return_value=pull()), patch.object(
             review, "report_comment", return_value=(7, compact)
@@ -80,6 +81,16 @@ class FindingTests(unittest.TestCase):
         ), patch.object(review.Path, "open", mock_open()):
             review.run_review(REPO, 62, request_id=4)
         self.assertEqual([item["id"] for item in publish.call_args.kwargs["report"]["findings"]], [3, 17, 21])
+
+        self.assertEqual(publish.call_args.kwargs["report"]["resolved_titles"]["20"], "Guard the value")
+
+    def test_history_yields_space_to_open_findings(self) -> None:
+        titles = {str(i): "x" * 700 for i in range(3, 65)}
+        text = review.display(REPO, pull(), {**report(), "last_id": 64, "resolved_titles": titles})
+        self.assertIn("comment edit history", text)
+        self.assertIn("**64**", text)
+        self.assertEqual(text.count("🔴"), 2)
+        self.assertLessEqual(len(text), review.COMMENT_LIMIT_CHARACTERS)
 
     def test_all_resolved_history_keeps_the_last_id_on_refresh(self) -> None:
         resolved = {**report(), "last_id": 150, "findings": []}
@@ -145,6 +156,17 @@ class WorkflowTests(unittest.TestCase):
         verified = publish.call_args.kwargs["report"]["findings"]
         self.assertEqual([(item["id"], item["resolved"]) for item in verified], [(1, HEAD), (2, None)])
         self.assertEqual(publish.call_args.kwargs["comment_id"], 7)
+
+    def test_replay_and_unknown_resolution_after_compaction(self) -> None:
+        current = {**report(), "last_id": 3, "findings": [finding(number=2, head=HEAD)]}
+        with patch.object(review, "pr_data", return_value=pull()), patch.object(
+            review, "report_comment", return_value=(7, current)
+        ), patch.object(review, "persist") as publish:
+            review.resolve(REPO, 62, head=HEAD, base=BASE, ids={1, 3})
+            for invalid in ({0}, {1, 4}, {2, 3}):
+                with self.assertRaises(ValueError):
+                    review.resolve(REPO, 62, head=HEAD, base=BASE, ids=invalid)
+        publish.assert_not_called()
 
     def test_changed_revision_cannot_publish_verification(self) -> None:
         with patch.object(review, "pr_data", side_effect=[pull(), pull(head=OLD)]), patch.object(

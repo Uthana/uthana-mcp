@@ -54,6 +54,7 @@ class Report(TypedDict):
     stale: bool
     findings: list[Finding]
     last_id: NotRequired[int]
+    resolved_titles: NotRequired[dict[str, str]]
 
 
 def obj(value: object) -> dict[str, object]:
@@ -158,8 +159,10 @@ def resolved_ranges(open_findings: list[Finding], highest: int) -> str:
 def display(repo: str, pr: dict[str, object], report: Report) -> str:
     open_findings = [finding for finding in report["findings"] if finding["resolved"] is None]
     highest = last_id(report)
-    compact = {**report, "last_id": highest, "findings": open_findings}
-    encoded = base64.b64encode(json.dumps(compact, separators=(",", ":"), ensure_ascii=False).encode()).decode()
+    titles = dict(report.get("resolved_titles", {}))
+    for item in report["findings"]:
+        if item["resolved"] is not None:
+            titles[str(item["id"])] = item["title"]
     status = (
         "⏳ Review out of date"
         if report["stale"]
@@ -168,7 +171,6 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
     if not report["stale"] and not open_findings and pr.get("draft") is False and pr.get("state") == "open":
         status = "🚀 No open findings"
     lines = [
-        f"{REPORT_MARKER}{encoded} -->",
         f"## {status}",
         "",
         f"Public API review with `{MODEL}` · Base `{report['base']}` · Head `{report['head']}`",
@@ -195,7 +197,21 @@ def display(repo: str, pr: dict[str, object], report: Report) -> str:
     if resolved := resolved_ranges(open_findings, highest):
         lines.extend((f"Resolved findings: {resolved}. See the verified `/codex resolve` requests for revisions.", ""))
     lines.append("Review covers the public change and supplied repository context. CI and merge approval are separate.")
-    body = "\n".join(lines)
+    # Keep the newest resolutions that fit. Never evict an open finding to make room.
+    while True:
+        compact = {**report, "last_id": highest, "findings": open_findings, "resolved_titles": titles}
+        encoded = base64.b64encode(json.dumps(compact, separators=(",", ":"), ensure_ascii=False).encode()).decode()
+        history = []
+        if titles:
+            history = ["", "<details><summary>Resolved findings</summary>", ""]
+            history.extend(f"- **{key}** {safe_text(value)}" for key, value in titles.items())
+            history.append("</details>")
+        if len(titles) < highest - len(open_findings):
+            history.extend(("", "See the comment edit history for older titles."))
+        body = "\n".join([f"{REPORT_MARKER}{encoded} -->", *lines, *history])
+        if len(body) <= COMMENT_LIMIT_CHARACTERS or not titles:
+            break
+        del titles[next(iter(titles))]
     if len(body) > COMMENT_LIMIT_CHARACTERS:
         raise ValueError("The review report exceeded the GitHub comment size limit.")
     return body
@@ -422,6 +438,7 @@ def run_review(repo: str, number: int, *, request_id: int | None) -> None:
     highest = last_id(previous) if previous else 0
     report = Report(
         last_id=highest,
+        resolved_titles=previous.get("resolved_titles", {}) if previous else {},
         base=base,
         head=head,
         request=request_id or 0,
@@ -451,11 +468,17 @@ def resolve(repo: str, number: int, *, head: str, base: str, ids: set[int]) -> N
     comment_id, report = existing
     if report["stale"] or (report["base"], report["head"]) != (base, head):
         raise ValueError("Complete a review of the current revision before recording verified fixes.")
-    earlier_ids = {finding["id"] for finding in report["findings"] if finding["head"] != head}
-    if not ids <= earlier_ids:
+    # IDs are consecutive. IDs removed by compaction have already been verified.
+    highest = last_id(report)
+    if any(i < 1 or i > highest for i in ids):
+        raise ValueError("Unknown review finding ID.")
+    pending = [f for f in report["findings"] if f["id"] in ids and f["resolved"] is None]
+    if any(f["head"] == head for f in pending):
         raise ValueError("Resolution requires finding IDs from an earlier revision in the current report.")
+    if not pending:
+        return
     verified = [
-        Finding(**{**finding, "resolved": head}) if finding["id"] in ids else finding for finding in report["findings"]
+        Finding(**{**finding, "resolved": head}) if finding in pending else finding for finding in report["findings"]
     ]
     current = pr_data(repo, number)
     if current.get("state") != "open" or revisions(current) != (base, head):
