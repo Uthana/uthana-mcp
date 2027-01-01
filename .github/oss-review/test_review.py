@@ -102,9 +102,24 @@ class FindingTests(unittest.TestCase):
             review.persist(REPO, 62, pr=pull(), report={**report(), "findings": large}, comment_id=7)
         github.assert_not_called()
 
+    def test_prompt_lists_only_valid_anchors(self) -> None:
+        with patch.dict(review.os.environ, {"OPENAI_API_KEY": "test"}), patch.object(review, "urlopen") as send:
+            send.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                review.request_findings(patches={PATH: PATCH}, context={}, earlier=[])
+        payload = json.loads(send.call_args.args[0].data)
+        self.assertEqual(json.loads(payload["input"])["added_lines"], {PATH: [2]})
+        self.assertIn(str(review.MAX_TEXT_CHARACTERS), payload["instructions"])
+
+    def test_overlong_detail_is_identified_without_logging_model_output(self) -> None:
+        new = {**finding(), "detail": "private" * 101}
+        with self.assertRaisesRegex(ValueError, "invalid detail") as failure:
+            review.reconcile(previous=[], findings=[new], patches={PATH: PATCH}, head=HEAD)
+        self.assertNotIn("private", str(failure.exception))
+
     def test_invalid_model_line_cannot_publish_a_clean_report(self) -> None:
         new = {"path": PATH, "line": 1, "severity": "high", "title": "Title", "detail": "Detail"}
-        with self.assertRaisesRegex(ValueError, "valid path, added line"):
+        with self.assertRaisesRegex(ValueError, "valid added line"):
             review.reconcile(previous=[], findings=[new], patches={PATH: PATCH}, head=HEAD)
 
     def test_draft_and_stale_reports_never_show_a_rocket(self) -> None:
