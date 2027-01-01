@@ -50,7 +50,7 @@ Generated motion varies from run to run. Following these steps gives you the sam
 
 > Export that same saved motion as FBX with the character mesh at 30 FPS. Give me the download and the short Blender import instructions. Retrieve the existing file if it has already been exported.
 
-This step exports the motion you already have. It does not create a new animation and is free. With hosted access, your assistant can fetch the file or give you a download link. Links expire after 15 minutes. Ask for a fresh link to the same file if one expires; that does not export or charge again. Keep working links private. With the local connector, the file is saved on the machine running the connector.
+Exporting a saved motion is free on pay-as-you-go accounts. If your subscription includes a monthly download allowance, the export can count toward it. With hosted access, your assistant can fetch the file or give you a download link. Links expire after 15 minutes. Ask for a fresh link to the same file to avoid another export. Keep working links private. With the local connector, the file is saved on the machine running the connector.
 
 ## Step 3: open it in Blender
 
@@ -66,7 +66,7 @@ Follow the [Blender guide](blender.md): set the scene to 30 FPS, then import the
 ## Next steps
 
 - **Your own video:** turn a video of a person into motion with video-to-motion. Upload it through the [file portal](https://mcp.uthana.com/files) (hosted) or your input folder (local).
-- **Your own character:** upload a rigged FBX/GLB as described under "Optional: use your own character" above, then export the same wave onto it. Retargeting an existing motion to another character is free.
+- **Your own character:** upload a rigged FBX/GLB as described under "Optional: use your own character" above, then export the same wave onto it. The same account allowances apply to this export.
 - **Combine motions:** join two motions with a transition, or make a loop. See [stitching](stitching.md).
 
 ## Review the result
