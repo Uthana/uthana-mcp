@@ -7,7 +7,7 @@ Roles: the **release owner** is the engineer who opens the version-bump PR. The 
 ## Before merging the version bump (release owner)
 
 - [ ] Run `uv version --no-sync X.Y.Z` and commit `pyproject.toml` and `uv.lock`.
-- [ ] Update every `https://github.com/Uthana/uthana-mcp/blob/vX.Y.Z/` link in `README.md` and `[project.urls]` to the new version. `tests/test_package_metadata.py` fails if a README link is relative or points at another release.
+- [ ] Check that repository links in `README.md` and `[project.urls]` point to files on `main`. Run `tests/test_package_metadata.py` to verify them.
 - [ ] Remove any temporary `[tool.uv.sources]` client pin (the release workflow also refuses it).
 - [ ] Confirm the README's "Status and versions" section, tool table, and hosted-only tools match this release, and that `docs/api-coverage.md` states the local and hosted tool counts.
 - [ ] Confirm no file shipped in the package description calls the hosted service a preview or local-only.
@@ -15,7 +15,7 @@ Roles: the **release owner** is the engineer who opens the version-bump PR. The 
 ## After the release workflow finishes (release owner)
 
 - [ ] `https://pypi.org/project/uthana-mcp/` shows the new version and the new description.
-- [ ] From the PyPI page, open every link in the description and the sidebar ("Documentation", "Hosted MCP reference", "Local installation", "API documentation", "Repository", "Issues", "Changelog"). Each opens the intended page; none returns 404. The `vX.Y.Z` tag links resolve once the workflow has pushed the tag.
+- [ ] From the PyPI page, open every link in the description and the sidebar ("Documentation", "Hosted MCP reference", "Local installation", "API documentation", "Repository", "Issues", "Changelog"). Each opens the intended page; none returns 404.
 - [ ] The GitHub release `vX.Y.Z` exists and its notes summarize user-facing changes.
 - [ ] On a clean machine or fresh shell, the installer installs the new version, `uv tool list` shows it, and `uthana-mcp-smoke` passes. The smoke check proves installation and protocol only, not account access.
 
