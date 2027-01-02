@@ -731,6 +731,7 @@ async def test_pose_receipt_with_malformed_errors_is_unknown():
                 filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
             )
         assert failure.value.outcome == "unknown"
+        assert failure.value.job_id == "job1"
     finally:
         await api.close()
 
@@ -838,5 +839,26 @@ async def test_blank_edit_prompt_never_claims_a_receipt(tmp_path):
         with pytest.raises(ToolError, match="nonempty text"):
             await tool.run({"request_id": "blank", "motion_id": "m1", "prompt": " \t\n"})
         assert ops.recover_request("blank")["state"] == "not_found"
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("status,outcome", [(200, "rejected"), (504, "unknown")])
+async def test_character_upload_size_rejection_requires_confirmed_response(status, outcome):
+    def respond(request):
+        if b"upload_limits" in request.content:
+            return httpx.Response(200, json={"data": {"org": {"upload_limits": []}}})
+        error = {
+            "type": "ValueError",
+            "path": ["create_character"],
+            "message": "File is too large for character upload. Upload a file of 50 MiB or less.",
+        }
+        return httpx.Response(status, json={"data": {"create_character": None}, "errors": [error]})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.upload_character("rig.fbx", b"fixture", "Rig", False)
+        assert failure.value.outcome == outcome
     finally:
         await api.close()

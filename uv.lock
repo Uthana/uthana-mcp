@@ -1272,12 +1272,16 @@ wheels = [
 
 [[package]]
 name = "uthana"
-version = "0.11.0"
-source = { git = "https://github.com/Uthana/uthana-python-client?rev=ac0277af8d9ef8a112007dea0aedc6835cb0a857#ac0277af8d9ef8a112007dea0aedc6835cb0a857" }
+version = "0.11.1"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx" },
     { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/eb/4d/1e87daff589057626a0db855e72297cdb1ad92266b8022a2136adb4057cf/uthana-0.11.1.tar.gz", hash = "sha256:51ae0d5c188c43b6226f92be736ceeaf47218abc7262b3459c32e46e1bd56f80", size = 137175, upload-time = "2027-01-02T02:48:43.295Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/80/af/898008e8166f26d6601d41154347247b482ab9d58d72971d99abd4bb9446/uthana-0.11.1-py3-none-any.whl", hash = "sha256:49895feb5ba8de1eb5916f8c17c3f543331b863fc831966d11a5efe0a27c384c", size = 65784, upload-time = "2027-01-02T02:48:42.316Z" },
 ]
 
 [[package]]
@@ -1316,7 +1320,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "python-dotenv", specifier = "==1.2.3" },
     { name = "starlette", specifier = "==1.9.0" },
-    { name = "uthana", git = "https://github.com/Uthana/uthana-python-client?rev=ac0277af8d9ef8a112007dea0aedc6835cb0a857" },
+    { name = "uthana", specifier = ">=0.11.1,<0.12" },
 ]
 
 [package.metadata.requires-dev]

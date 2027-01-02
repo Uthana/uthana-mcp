@@ -23,6 +23,14 @@ class StitchAPIResult(StitchResult):
     character_id: str
 
 
+JOB_SUBMISSIONS = {
+    "create_motion_edit_job",
+    "create_image_to_pose",
+    "create_text_to_motion_job",
+    "create_video_to_motion",
+}
+
+
 SHARE_RECOVERY_MESSAGE = (
     "The share link was not confirmed. Open the motion in Uthana and use Share to check or create it. "
     "Repeating this same share request is free and creates no new motion."
@@ -123,22 +131,45 @@ class UthanaAPI:
                     category="rate_limit" if status == 429 else "http_error",
                     http_status=status,
                 ) from None
-            # SDK 0.9 also uses uncertain for mutation byte limits; retain its explicit limit diagnostic.
+            # The SDK also uses uncertain for mutation byte limits.
             is_response_too_large = error.kind == "response_too_large" or (
                 error.kind == "uncertain"
                 and error.message.startswith("Mutation response exceeded the configured byte limit")
             )
             job_id = None
-            if (
-                error.kind == "uncertain"
-                and mutation_field == "create_motion_edit_job"
-                and isinstance(error.response_data, dict)
-            ):
-                # The SDK extracts this ID from the submitted field. Never persist the raw envelope.
-                try:
-                    job_id = identifier(error.response_data.get("job_id"))
-                except ValueError:
-                    pass
+            response = error.response_data
+            if error.kind == "uncertain" and isinstance(response, dict):
+                if mutation_field in JOB_SUBMISSIONS:
+                    # The SDK extracts this ID from the submitted field. Never persist the raw envelope.
+                    try:
+                        job_id = identifier(response.get("job_id"))
+                    except ValueError:
+                        pass
+                if "errors" in response:
+                    diagnostic = graphql_error(response, mutation_field)
+                    cause = error.__cause__
+                    is_graphql = isinstance(cause, UthanaError) and cause.kind == "graphql"
+                    if diagnostic.outcome == "unknown":
+                        diagnostic.job_id = job_id
+                        diagnostic.http_status = None if is_graphql else error.status_code
+                        raise diagnostic from None
+                    # MCP recognizes additional video and upload rejections. Never infer
+                    # a safe retry from a gateway error or an incomplete response.
+                    is_video_rejection = mutation_field == "create_video_to_motion" and diagnostic.category in {
+                        "video_length",
+                        "video_trim",
+                        "rate_limit",
+                    }
+                    has_null_result = "data" in response and response["data"] in (None, {mutation_field: None})
+                    if (
+                        is_graphql
+                        and has_null_result
+                        and (is_video_rejection or diagnostic.category == "character_file")
+                    ):
+                        if all(
+                            isinstance(row.get("message"), str) and row["message"].strip() for row in response["errors"]
+                        ):
+                            raise diagnostic from None
             if is_response_too_large:
                 message = "Uthana response exceeded the configured size limit"
             elif error.kind == "uncertain":
@@ -148,6 +179,7 @@ class UthanaAPI:
             raise APIError(
                 message,
                 job_id=job_id,
+                http_status=error.status_code if error.kind == "uncertain" else None,
                 category="response_too_large" if is_response_too_large else "provider_error",
                 outcome="not_applicable" if read_only else "unknown",
             ) from None
@@ -381,6 +413,7 @@ class UthanaAPI:
             {"file": None, "motion_name": name, "character_id": character_id, "request_id": request_id},
             upload=(filename, content),
             path=f"{field}.job",
+            submission_field=field,
             mutation_field=field,
         )
         return {
@@ -412,33 +445,16 @@ class UthanaAPI:
             )
         if len(content) > 200 * 1024 * 1024:
             raise APIError("Video upload exceeds 200 MiB. Choose a smaller video.", outcome="rejected")
-        field = "create_video_to_motion"
-        if trim is None:
-            job = await self._call(
-                self.client.vtm.create_from_bytes,
-                filename,
-                content,
-                motion_name=name,
-                model=model,
-                max_bytes=200 * 1024 * 1024,
-                mutation_field=field,
-            )
-        else:
-            # The SDK version in the lock supports multipart GraphQL uploads.
-            job = await self._call(
-                self.client._graphql,
-                """
-                mutation CreateTrimmedVideo($file: Upload!, $name: String!, $model: String, $trim: VideoTrimInput!) {
-                    create_video_to_motion(file: $file, motion_name: $name, model: $model, trim: $trim) {
-                        job { id status }
-                    }
-                }
-                """,
-                {"file": None, "name": name, "model": model, "trim": trim},
-                upload=(filename, content),
-                path=f"{field}.job",
-                mutation_field=field,
-            )
+        job = await self._call(
+            self.client.vtm.create_from_bytes,
+            filename,
+            content,
+            motion_name=name,
+            model=model,
+            trim=trim,
+            max_bytes=200 * 1024 * 1024,
+            mutation_field="create_video_to_motion",
+        )
         return {"job_id": identifier(job["id"]), "provider_status": job.get("status"), "model": model}
 
     async def upload_character(
