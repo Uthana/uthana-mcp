@@ -419,7 +419,7 @@ def persist(repo: str, number: int, *, pr: dict[str, object], report: Report, co
     github(endpoint, method="PATCH" if comment_id else "POST", payload={"body": display(repo, pr, report)})
 
 
-def sync_reactions(endpoint: str, desired: set[str]) -> None:
+def sync_reactions(endpoint: str, desired: set[str], *, managed: set[str] = REVIEW_REACTIONS) -> None:
     existing = set()
     for reaction in pages(f"{endpoint}?per_page=100"):
         content = reaction.get("content")
@@ -427,7 +427,7 @@ def sync_reactions(endpoint: str, desired: set[str]) -> None:
             continue
         if content in desired:
             existing.add(content)
-        elif content in REVIEW_REACTIONS and type(reaction_id := reaction.get("id")) is int:
+        elif content in managed and type(reaction_id := reaction.get("id")) is int:
             github(f"{endpoint}/{reaction_id}", method="DELETE")
     for content in sorted(desired - existing):
         github(endpoint, method="POST", payload={"content": content})
@@ -501,7 +501,12 @@ def collapse_legacy_reports(repo: str, number: int) -> None:
     legacy = re.compile(
         rf"\A## Diff-only API review of PR #{number}\n\nBase `{SHA}`  \nHead `{SHA}`\n\n<pre>.*</pre>\s*\Z", re.S
     )
-    for comment in pages(f"repos/{repo}/issues/{number}/comments?per_page=100"):
+    try:
+        comments = pages(f"repos/{repo}/issues/{number}/comments?per_page=100")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        print("::warning::GitHub comments could not be listed for review cleanup.")
+        return
+    for comment in comments:
         if (
             obj(comment.get("user") or {}).get("id") == ACTIONS_BOT_ID
             and isinstance(node_id := comment.get("node_id"), str)
@@ -531,40 +536,51 @@ def run_review(repo: str, number: int, *, request_id: int | None) -> None:
     base, head = revisions(pr)
     existing = report_comment(repo, number)
     comment_id, previous = existing if existing else (None, None)
-    if request_id is not None:
-        if previous and request_id <= previous["request"]:
-            if request_id == previous["request"]:
-                finish_request(repo, number, request_id=request_id, report=previous)
-            return
-        sync_reactions(f"repos/{repo}/issues/comments/{request_id}/reactions", {"eyes"})
-    earlier = previous["findings"] if previous else []
-    patches = comparison(repo, base=base, head=head)
-    context = collect_context(repo, base=base, head=head, patches=patches)
-    findings = request_findings(
-        patches=patches, context=context, earlier=[item for item in earlier if not item["resolved"]]
-    )
-    highest = last_id(previous) if previous else 0
-    report = Report(
-        last_id=highest,
-        resolutions=previous.get("resolutions", {}) if previous else {},
-        base=base,
-        head=head,
-        request=request_id or 0,
-        stale=False,
-        has_new_findings=bool(findings),
-        findings=reconcile(previous=earlier, findings=findings, patches=patches, head=head, highest=highest),
-    )
-    current = pr_data(repo, number)
-    if revisions(current) != (base, head) or current.get("state") != "open":
-        raise ValueError("The PR changed during review. Request a new review for the current revision.")
-    body = display(repo, current, report)
-    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
-        summary.write(body)
-    if request_id is not None:
-        if report_comment(repo, number) != existing:
-            raise ValueError("The report changed during review. Recheck it before requesting another review.")
-        persist(repo, number, pr=current, report=report, comment_id=comment_id)
-        finish_request(repo, number, request_id=request_id, report=report)
+    if request_id is not None and previous and request_id <= previous["request"]:
+        if request_id == previous["request"]:
+            finish_request(repo, number, request_id=request_id, report=previous)
+        return
+    request_reactions = f"repos/{repo}/issues/comments/{request_id}/reactions" if request_id is not None else None
+    try:
+        if request_reactions is not None:
+            if previous is None or not is_report_ready(pr, previous):
+                sync_reactions(f"repos/{repo}/issues/{number}/reactions", set())
+            sync_reactions(request_reactions, {"eyes"})
+        earlier = previous["findings"] if previous else []
+        patches = comparison(repo, base=base, head=head)
+        context = collect_context(repo, base=base, head=head, patches=patches)
+        findings = request_findings(
+            patches=patches, context=context, earlier=[item for item in earlier if not item["resolved"]]
+        )
+        highest = last_id(previous) if previous else 0
+        report = Report(
+            last_id=highest,
+            resolutions=previous.get("resolutions", {}) if previous else {},
+            base=base,
+            head=head,
+            request=request_id or 0,
+            stale=False,
+            has_new_findings=bool(findings),
+            findings=reconcile(previous=earlier, findings=findings, patches=patches, head=head, highest=highest),
+        )
+        current = pr_data(repo, number)
+        if revisions(current) != (base, head) or current.get("state") != "open":
+            raise ValueError("The PR changed during review. Request a new review for the current revision.")
+        body = display(repo, current, report)
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+            summary.write(body)
+        if request_id is not None:
+            if report_comment(repo, number) != existing:
+                raise ValueError("The report changed during review. Recheck it before requesting another review.")
+            persist(repo, number, pr=current, report=report, comment_id=comment_id)
+            finish_request(repo, number, request_id=request_id, report=report)
+    except Exception:
+        if request_reactions is not None:
+            try:
+                sync_reactions(request_reactions, set(), managed={"eyes"})
+            except (OSError, subprocess.SubprocessError, ValueError):
+                print("::warning::GitHub could not clear the failed review's progress reaction.")
+        raise
 
 
 def resolve(repo: str, number: int, *, head: str, base: str, ids: set[int]) -> None:

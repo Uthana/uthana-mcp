@@ -1,7 +1,8 @@
 import base64
 import json
+import subprocess
 import unittest
-from unittest.mock import mock_open, patch
+from unittest.mock import call, mock_open, patch
 
 import review
 
@@ -191,8 +192,30 @@ class WorkflowTests(unittest.TestCase):
             review.run_review(REPO, 62, request_id=4)
         self.assertEqual(publish.call_args.kwargs["report"]["findings"], [finding()])
         self.assertFalse(publish.call_args.kwargs["report"]["has_new_findings"])
-        self.assertEqual([call.args[1] for call in self.reactions.call_args_list], [{"eyes"}, set(), {"+1"}])
+        self.assertEqual([item.args[1] for item in self.reactions.call_args_list], [set(), {"eyes"}, set(), {"+1"}])
         cleanup.assert_called_once_with(REPO, 62)
+
+    def test_rejected_comparison_clears_stale_readiness_and_progress(self) -> None:
+        for prior_head in (HEAD, OLD):
+            previous = (7, {**report(), "head": prior_head, "findings": []})
+            files = [{"filename": PATH, "patch": "x" * (review.DIFF_LIMIT_BYTES + 1)}]
+            with (
+                self.subTest(prior_head=prior_head),
+                patch.object(review, "pr_data", return_value=pull()),
+                patch.object(review, "report_comment", return_value=previous),
+                patch.object(review, "github", return_value={"files": files}),
+                patch.object(review, "persist") as publish,
+                self.assertRaisesRegex(ValueError, "too large"),
+            ):
+                review.run_review(REPO, 62, request_id=4)
+            request_reactions = f"repos/{REPO}/issues/comments/4/reactions"
+            before = [call(f"repos/{REPO}/issues/62/reactions", set())] if prior_head == OLD else []
+            self.assertEqual(
+                self.reactions.call_args_list,
+                [*before, call(request_reactions, {"eyes"}), call(request_reactions, set(), managed={"eyes"})],
+            )
+            publish.assert_not_called()
+            self.reactions.reset_mock()
 
     def test_verified_last_finding_sets_pr_readiness_and_keeps_run_history(self) -> None:
         existing = (7, {**report(), "findings": [finding()], "has_new_findings": False})
@@ -300,6 +323,31 @@ class PresentationTests(unittest.TestCase):
             review.sync_reactions(endpoint, {"+1", "rocket"})
         self.assertEqual([call.args[0] for call in github.call_args_list], [f"{endpoint}/1", f"{endpoint}/2", endpoint])
         self.assertEqual(github.call_args.kwargs, {"method": "POST", "payload": {"content": "rocket"}})
+
+    def test_failed_request_only_removes_the_bots_progress_reaction(self) -> None:
+        endpoint = f"repos/{REPO}/issues/comments/4/reactions"
+        reactions = [
+            {"id": 1, "content": "eyes", "user": {"id": review.ACTIONS_BOT_ID}},
+            {"id": 2, "content": "+1", "user": {"id": review.ACTIONS_BOT_ID}},
+            {"id": 3, "content": "eyes", "user": {"id": 20}},
+        ]
+        with patch.object(review, "pages", return_value=reactions), patch.object(review, "github") as github:
+            review.sync_reactions(endpoint, set(), managed={"eyes"})
+        github.assert_called_once_with(f"{endpoint}/1", method="DELETE")
+
+    def test_cleanup_lookup_failure_preserves_completed_reactions(self) -> None:
+        clean = {**report(), "findings": [], "has_new_findings": False}
+        with (
+            patch.object(review, "pr_data", return_value=pull()),
+            patch.object(review, "sync_reactions") as reactions,
+            patch.object(review, "pages", side_effect=subprocess.CalledProcessError(1, "gh")),
+            patch.object(review, "minimize_comment") as minimize,
+            patch("builtins.print") as output,
+        ):
+            review.finish_request(REPO, 62, request_id=3, report=clean)
+        self.assertEqual([item.args[1] for item in reactions.call_args_list], [{"+1", "rocket"}, {"+1"}])
+        minimize.assert_not_called()
+        output.assert_called_once_with("::warning::GitHub comments could not be listed for review cleanup.")
 
     def test_cleanup_matches_only_legacy_bot_reports_on_this_pr(self) -> None:
         legacy = f"## Diff-only API review of PR #62\n\nBase `{BASE}`  \nHead `{OLD}`\n\n<pre>Old finding</pre>"
