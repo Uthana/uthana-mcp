@@ -14,8 +14,9 @@ jobs:
       !github.event.repository.private &&
       contains(fromJSON('["Uthana/uthana-mcp", "Uthana/uthana-js-client", "Uthana/uthana-python-client"]'), github.repository)
     concurrency:
-      group: oss-api-review-${{ github.event.issue.number || github.event.pull_request.number || 'main' }}
-      cancel-in-progress: false
+      # The main-branch sweep and PR requests update the same reports.
+      group: oss-api-review
+      queue: max
     permissions:
       contents: read
       issues: write
