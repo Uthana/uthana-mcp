@@ -240,13 +240,14 @@ async def test_rejected_retry_claim_remains_atomic(tmp_path):
     assert calls == [True]
 
 
-@pytest.mark.parametrize("definitive", [True, False])
-async def test_video_trim_receipt_uses_actionable_rejection_only_without_job(tmp_path, definitive):
+@pytest.mark.parametrize("status,has_job", [(200, False), (200, True), (504, False)])
+async def test_video_trim_receipt_uses_actionable_rejection_only_without_job(tmp_path, status, has_job):
+    is_definitive = status == 200 and not has_job
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"source")
     field = "create_video_to_motion"
     payload = {
-        "data": None if definitive else {field: {"job": {"id": "job1"}}},
+        "data": {field: {"job": {"id": "job1"}}} if has_job else None,
         "errors": [
             {
                 "type": "VideoLengthExceeded",
@@ -267,16 +268,18 @@ async def test_video_trim_receipt_uses_actionable_rejection_only_without_job(tmp
         if b"upload_limits" in request.content:
             return httpx.Response(200, json={"data": {"org": {"upload_limits": []}}})
         assert b'"duration_seconds":70' in request.content.replace(b" ", b"")
-        return httpx.Response(200, json=payload)
+        return httpx.Response(status, json=payload)
 
     api = UthanaAPI("fake", transport=httpx.MockTransport(handler))
     try:
         ops = Operations(api, tmp_path, input_directory=tmp_path)
-        with pytest.raises(APIError if definitive else RuntimeError) as error:
+        with pytest.raises(APIError if is_definitive else RuntimeError) as error:
             await ops.video("r", str(source), "Clip", trim={"start_seconds": 0, "duration_seconds": 70})
-        assert ops.recover_request("r")["state"] == ("rejected" if definitive else "unknown")
+        assert ops.recover_request("r")["state"] == ("rejected" if is_definitive else "unknown")
         assert "PRIVATE" not in str(error.value)
-        if definitive:
+        if has_job:
+            assert ops.recover_request("r")["error"]["job_id"] == "job1"
+        if is_definitive:
             assert "63.400 seconds" in str(error.value)
             assert "new request ID" in str(error.value)
     finally:

@@ -1,11 +1,63 @@
 import json
+from email import policy
+from email.parser import BytesParser
 
 import httpx
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from uthana_mcp.api import APIError, UthanaAPI
 from uthana_mcp.attribution import MCPTransport
+from uthana_mcp.billing import estimate_cost
+from uthana_mcp.operations import Operations
+from uthana_mcp.server import create_server
 from uthana_mcp.validation import motion_metadata, normalize_job
+
+
+async def test_edit_receipt_and_warning(tmp_path):
+    submissions = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        if "create_motion_edit_job" in body["query"]:
+            submissions.append(body["variables"])
+            return httpx.Response(
+                200, json={"data": {"create_motion_edit_job": {"job": {"id": "J1", "status": "READY"}}}}
+            )
+        result = {"result": {"id": "m2", "warning": "Check the wrist."}}
+        return httpx.Response(200, json={"data": {"job": {"id": "J1", "status": "FINISHED", "result": result}}})
+
+    api = UthanaAPI("fake", "uthana.com", transport=httpx.MockTransport(respond))
+    try:
+        ops = Operations(api, tmp_path)
+        tool = create_server(ops)._tool_manager.get_tool("edit_motion")
+        first = await tool.run(
+            {"request_id": "wave-1", "motion_id": "m1", "prompt": "Wave higher", "character_id": "c1"}
+        )
+        assert first["job_id"] == "J1" and first["billing"]["model"] == "motion-edit-1.0"
+        assert (await ops.edit("wave-1", "m1", "Wave higher", "c1"))["replayed"]
+        with pytest.raises(ValueError, match="different arguments"):
+            await ops.edit("wave-1", "m2", "Wave higher", "c1")
+        assert len(submissions) == 1
+        assert submissions[0]["character_id"] == "c1" and submissions[0]["motion_id"] == "m1"
+        job = await api.job("J1")
+        assert job["motion_id"] == "m2" and job["warning"] == "Check the wrist."
+    finally:
+        await api.close()
+
+
+def test_edit_envelope_preserves_distinct_warnings_only_for_saved_motions():
+    result = {"warning": "Outer", "result": {"warning": "Outer", "result": {"warning": "Inner", "id": "m2"}}}
+    job = {"id": "J1", "status": "FINISHED", "result": result}
+    assert normalize_job(job)["warning"] == "Outer\nInner"
+    assert "warning" not in normalize_job({**job, "status": "FAILED"})
+
+
+def test_edit_price_uses_whole_edits():
+    rates = [{"model_key": "motion-edit-1.0", "billing_unit": "edit", "unit_price": "0.50"}]
+    assert estimate_cost(rates, "motion-edit-1.0", 2)["estimated_cost_usd"] == "1.0000"
+    with pytest.raises(ValueError, match="whole numbers"):
+        estimate_cost(rates, "motion-edit-1.0", 0.5)
 
 
 @pytest.mark.parametrize("token", ["delegated-token", " \tdelegated-token\r\n"])
@@ -357,7 +409,8 @@ async def test_trial_limit_is_rejected_only_with_confirmed_generation_error(is_c
 
 
 @pytest.mark.parametrize("status", ["RUNNING", "FINISHED", "FAILED"])
-async def test_job_discovery_uses_sdk_and_preserves_scope(status):
+@pytest.mark.parametrize("method", ["TextToMotion", "ImageToPose"])
+async def test_job_discovery_uses_sdk_and_preserves_scope(status, method):
     seen = []
 
     def respond(request):
@@ -371,7 +424,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
                         {
                             "id": "j1",
                             "status": status,
-                            "method": "TextToMotion",
+                            "method": method,
                             "created_at": "2026-01-01T00:00:00Z",
                             "started_at": None,
                             "ended_at": None,
@@ -383,7 +436,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
 
     api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
     try:
-        result = await api.jobs("TextToMotion")
+        result = await api.jobs(method)
     finally:
         await api.close()
     job = result["jobs"][0]
@@ -391,7 +444,7 @@ async def test_job_discovery_uses_sdk_and_preserves_scope(status):
     assert job["created"] == "2026-01-01T00:00:00Z" and job["started"] is None
     assert job["provider_status"] == status
     assert job["state"] == {"RUNNING": "pending", "FINISHED": "unresolved", "FAILED": "failed"}[status]
-    assert seen[0]["variables"] == {"method": "TextToMotion"}
+    assert seen[0]["variables"] == {"method": method}
     assert "query ListJobs" in seen[0]["query"]
     assert "24 hours" in result["scope_note"]
 
@@ -572,3 +625,248 @@ async def test_uncertain_sdk_mutation_results_are_not_misreported_as_size_errors
     assert error.value.outcome == "unknown" and error.value.category == "provider_error"
     assert "confirm" in str(error.value) and "size" not in str(error.value) and "secret" not in str(error.value)
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "No person detected. Choose an image with a visible person.",
+        "Expected one pose frame. Upload a single still image.",
+        "Could not reconstruct one pose. Choose a clearer image.",
+    ],
+)
+def test_failed_pose_gives_recovery_guidance(message):
+    job = {"id": "job1", "status": "FAILED", "result": {"code": "invalid_input", "exc": message, "result": None}}
+    normalized = normalize_job(job)
+    assert normalized["state"] == "failed"
+    assert message in normalized["next_action"]
+    assert "new request ID" in normalized["next_action"]
+
+
+def test_unknown_pose_failure_does_not_expose_details():
+    failure = {"code": "invalid_input", "exc": "No person detected at /private/input.png", "result": None}
+    normalized = normalize_job({"id": "job1", "status": "FAILED", "result": failure})
+    assert normalized["next_action"] is None
+    assert "/private/" not in str(normalized)
+
+
+async def test_image_pose_multipart_and_job_receipt() -> None:
+    content = b"\x89PNG\r\n\x1a\n\xff\x00fixture"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST" and request.url.path == "/graphql"
+        header = f"Content-Type: {request.headers['content-type']}\r\n\r\n".encode()
+        parts = {
+            part.get_param("name", header="content-disposition"): part
+            for part in BytesParser(policy=policy.default).parsebytes(header + request.content).iter_parts()
+        }
+        operation = json.loads(parts["operations"].get_payload(decode=True))
+        assert (
+            "create_image_to_pose( file: $file, motion_name: $motion_name, character_id: $character_id, request_id: $request_id )"
+            in (" ".join(operation["query"].split()))
+        )
+        assert operation["variables"] == {
+            "file": None,
+            "motion_name": "Wave",
+            "character_id": "char1",
+            "request_id": "pose1",
+        }
+        assert json.loads(parts["map"].get_payload(decode=True)) == {"0": ["variables.file"]}
+        assert parts["0"].get_filename() == "pose.png"
+        assert parts["0"].get_payload(decode=True) == content
+        return httpx.Response(200, json={"data": {"create_image_to_pose": {"job": {"id": "job1", "status": "READY"}}}})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        result = await api.image_pose(
+            filename="pose.png", content=content, name="Wave", character_id="char1", request_id="pose1"
+        )
+        assert result == {
+            "job_id": "job1",
+            "provider_status": "READY",
+            "character_id": "char1",
+            "model": "image-to-pose-1.0",
+        }
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("is_rejected", [True, False])
+async def test_image_pose_submission_outcome(is_rejected: bool) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if not is_rejected:
+            raise httpx.ReadTimeout("response lost", request=request)
+        field = "create_image_to_pose"
+        return httpx.Response(
+            200,
+            json={
+                "data": {field: None},
+                "errors": [{"type": "PoseImageError", "message": "Invalid image.", "path": [field]}],
+            },
+        )
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        if is_rejected:
+            assert (failure.value.category, failure.value.outcome) == ("pose_input", "rejected")
+        else:
+            assert failure.value.outcome == "unknown"
+    finally:
+        await api.close()
+
+
+async def test_pose_receipt_with_malformed_errors_is_unknown():
+    def respond(request):
+        data = {"create_image_to_pose": {"job": {"id": "job1", "status": "READY"}}}
+        return httpx.Response(200, json={"data": data, "errors": False})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+        assert failure.value.job_id == "job1"
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("job", [{"id": "J1"}, {"id": "", "status": "READY"}])
+async def test_incomplete_pose_receipt_is_unknown(job):
+    def respond(request):
+        return httpx.Response(200, json={"data": {"create_image_to_pose": {"job": job}}})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("job_id", ["J1", "bad/id", None])
+async def test_uncertain_edit_recovers_only_valid_job_id(tmp_path, job_id):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        job = {"id": job_id, "debug": "private diagnostic"}
+        return httpx.Response(200, json={"data": {"create_motion_edit_job": {"job": job}}, "job_id": "spoof"})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(RuntimeError, match="get_request_status"):
+            await Operations(api, tmp_path).edit("wave-1", "m1", "Wave higher", "c1")
+        ops = Operations(api, tmp_path)
+        status = ops.recover_request("wave-1")
+        assert status["state"] == "unknown"
+        assert not status["error"]["safe_to_resubmit"]
+        if job_id == "J1":
+            assert status["error"]["job_id"] == "J1"
+            assert "get_job" in status["next_action"]
+        else:
+            assert "job_id" not in status["error"]
+        assert "private diagnostic" not in str(status)
+        with pytest.raises(ValueError, match="do not resubmit"):
+            await ops.edit("wave-1", "m1", "Wave higher", "c1")
+        assert len(calls) == 1
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize(
+    "envelope,kind,message",
+    [
+        ({}, "PoseImageError", "bad"),
+        ({"data": {}}, "PoseImageError", "bad"),
+        ({"data": {"other": None}}, "PoseImageError", "bad"),
+        ({"data": None}, "PoseImageError", " "),
+        ({"data": None}, "PoseImageError", None),
+        ({"data": None}, [], "bad"),
+        ({"data": None}, "VideoPreparationBusy", "bad"),
+    ],
+)
+async def test_malformed_pose_rejection_stays_unknown(envelope, kind, message):
+    error = {"type": kind, "path": ["create_image_to_pose"]}
+    if message is not None:
+        error["message"] = message
+    body = {**envelope, "errors": [error]}
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body)))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+        assert not failure.value.details()["safe_to_resubmit"]
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize(
+    "content,expected_job_id",
+    [
+        (b"{}", None),
+        (b"", None),
+        (b"not JSON", None),
+        (b'{"data":{"create_image_to_pose":{"job":{"id":"J1"}}},"job_id":"wrong"}', "J1"),
+        (b'{"job_id":"wrong"}', None),
+        (b" " * 65536 + b"{}", None),
+    ],
+    ids=["empty-object", "empty-body", "invalid-json", "partial-job", "untrusted-id", "truncated"],
+)
+async def test_unconfirmed_pose_http_denial_stays_unknown(status, content, expected_job_id):
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(status, content=content)))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.image_pose(
+                filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
+            )
+        assert failure.value.outcome == "unknown"
+        assert failure.value.job_id == expected_job_id
+        assert failure.value.http_status == status
+        assert not failure.value.details()["safe_to_resubmit"]
+    finally:
+        await api.close()
+
+
+async def test_blank_edit_prompt_never_claims_a_receipt(tmp_path):
+    api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: pytest.fail("Unexpected submission")))
+    try:
+        ops = Operations(api, tmp_path)
+        tool = create_server(ops)._tool_manager.get_tool("edit_motion")
+        with pytest.raises(ToolError, match="nonempty text"):
+            await tool.run({"request_id": "blank", "motion_id": "m1", "prompt": " \t\n"})
+        assert ops.recover_request("blank")["state"] == "not_found"
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("status,outcome", [(200, "rejected"), (504, "unknown")])
+async def test_character_upload_size_rejection_requires_confirmed_response(status, outcome):
+    def respond(request):
+        if b"upload_limits" in request.content:
+            return httpx.Response(200, json={"data": {"org": {"upload_limits": []}}})
+        error = {
+            "type": "ValueError",
+            "path": ["create_character"],
+            "message": "File is too large for character upload. Upload a file of 50 MiB or less.",
+        }
+        return httpx.Response(status, json={"data": {"create_character": None}, "errors": [error]})
+
+    api = UthanaAPI("fake", transport=httpx.MockTransport(respond))
+    try:
+        with pytest.raises(APIError) as failure:
+            await api.upload_character("rig.fbx", b"fixture", "Rig", False)
+        assert failure.value.outcome == outcome
+    finally:
+        await api.close()

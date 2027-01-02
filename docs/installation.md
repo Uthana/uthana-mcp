@@ -144,7 +144,7 @@ Tool discovery works without a key. Uthana operations use the account for the se
 
 | Operation | Host tool timeout |
 | --- | --- |
-| Character upload, looping, stitching | At least 420 seconds |
+| Character upload, looping, mirroring, stitching | At least 420 seconds |
 | Character from an image or a chosen prompt preview | At least 1080 seconds |
 
 Allow longer tool timeouts for slow transfers.

@@ -27,6 +27,7 @@ async def test_real_stdio_discovery_and_generation_trim_review_export(tmp_path):
             catalog = await client.list_tools()
             tools = {tool.name: tool for tool in catalog.tools}
             assert set(tools) == {
+                "edit_motion",
                 "generate_motion",
                 "generate_motion_v2",
                 "copy_best_library_motion",
@@ -42,11 +43,13 @@ async def test_real_stdio_discovery_and_generation_trim_review_export(tmp_path):
                 "get_preview",
                 "get_preview_frame",
                 "generate_motion_from_video",
+                "generate_pose_from_image",
                 "upload_character",
                 "create_character_from_image",
                 "preview_character_from_prompt",
                 "create_character_from_prompt",
                 "create_looped_motion",
+                "mirror_motion",
                 "stitch",
                 "list_characters",
                 "list_motions",
@@ -114,6 +117,8 @@ async def test_real_stdio_discovery_and_generation_trim_review_export(tmp_path):
             assert any(str(resource.uri) == "uthana://workflow" for resource in resources.resources)
             workflow = await client.read_resource("uthana://workflow")
             assert "Do not execute those suggestions" in workflow.contents[0].text
+            guide = Path(uthana_mcp.__file__).with_name("WORKFLOW.md").read_text(encoding="utf-8")
+            assert workflow.contents[0].text.endswith(guide)
             prompts = await client.list_prompts()
             assert any(prompt.name == "review_motion" for prompt in prompts.prompts)
             prompt = await client.get_prompt("review_motion", {"original_prompt": "Jump", "motion_id": "motion1"})
@@ -195,7 +200,7 @@ async def test_actual_entrypoint_discovers_without_credentials(domain):
             assert domain in initialized.instructions
             workflow = await client.read_resource("uthana://workflow")
             assert domain in workflow.contents[0].text.splitlines()[0]
-            assert len((await client.list_tools()).tools) == 38
+            assert len((await client.list_tools()).tools) == 41
 
             result = await client.call_tool("get_job", {"job_id": "job1"})
             assert result.isError and "UTHANA_API_KEY" in result.content[0].text

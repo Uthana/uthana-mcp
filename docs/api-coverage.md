@@ -1,6 +1,6 @@
 # API coverage
 
-The MCP exposes 38 local tools and 39 hosted tools; the hosted server adds `get_artifact_download`.
+The MCP exposes 41 local tools and 42 hosted tools. The hosted server adds `get_artifact_download`.
 
 Agents can ask the server directly: `get_capabilities` and the `uthana://capabilities` resource return a read-only catalog of every reviewed Uthana operation with its status (`available`, `platform_only`, `planned`, `not_offered`), models, limits, required access, documentation link, this server's version, environment and registered tools, plus optional account eligibility for priced models. The catalog lives in `src/uthana_mcp/capabilities.py`; update it with any tool change (a test fails if a tool is missing from it).
 
@@ -9,13 +9,16 @@ Agents can ask the server directly: `get_capabilities` and the `uthana://capabil
 | Capability discovery | `get_capabilities`, `uthana://capabilities` | Reviewed catalog, not a live platform probe; account rates read at call time |
 | Text-to-motion V2/V3 | Generate, poll V3, inspect | V2/V3 duration limits appear in tool schemas |
 | Video-to-motion (V2M) 2.0/2.1/3.0 | Selected-file upload and job polling | 200 MiB input limit |
+| Image-to-Pose 1.0 | `generate_pose_from_image` turns a photo into one frame of 3D body and hand motion. Poll `get_job` for the motion ID. | One still PNG, JPEG or WebP up to 20 MiB and 20 megapixels |
 | Text-to-motion V1 | Not a tool by design; listed as `platform_only` | Offered in the web app and API; use V2 or V3 here |
 | Locomotion | Styles and cycle generation | Duration follows strides |
 | Character upload / auto-rig | FBX/GLB and warning results | Synchronous; recovery may require catalog inspection |
 | Character from image | Image preparation and generation | PNG/JPEG, organization upload limit, 16 megapixels, one frame |
 | Character from prompt | Preview images, then finalize one preview | A preview can be finalized by only one request ID |
 | Existing-motion loop | Simplified loop preview API | Contract may change |
+| Mirroring | `mirror_motion` saves a left-to-right mirrored copy | Swaps left and right for the whole body and keeps the original timing |
 | Two-clip stitching | `stitch` accepts two flat motion steps with server sampling and alignment | Requires the flat-contract backend and Python client 0.8.0; see [stitching](stitching.md) |
+| Prompt-based edits | `edit_motion` returns a job ID. Poll `get_job` for the new motion ID and any warning. | Up to 2,000 characters per prompt |
 | Native motion edits | Trim and register edited GLTF | Custom pose editing belongs to host tools |
 | Character listing | Names, IDs and creation/update dates; source and name filters | Server cursor pages, 1-100 items; newest/oldest or A-Z/Z-A sorting |
 | Motion search | Names, IDs and creation/update dates; source, name and Method filters | Server cursor pages including older history; newest/oldest or A-Z/Z-A sorting; not semantic/library search |

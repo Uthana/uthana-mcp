@@ -227,7 +227,8 @@ def create_server(
         mime_type="text/markdown",
     )
     def workflow() -> str:
-        return f"Active API environment: {domain}.\n\n" + files("uthana_mcp").joinpath("WORKFLOW.md").read_text()
+        guide = files("uthana_mcp").joinpath("WORKFLOW.md").read_text(encoding="utf-8")
+        return f"Active API environment: {domain}.\n\n{guide}"
 
     transport = "hosted" if http_settings else "local_stdio"
 
@@ -268,6 +269,22 @@ def create_server(
         return result
 
     @tool(annotations=WRITE)
+    async def edit_motion(
+        request_id: Annotated[Id, Field(description="Unique receipt ID. Reuse only for this exact edit.")],
+        motion_id: Annotated[Id, Field(description="Source motion ID to keep and edit as a copy.")],
+        prompt: Annotated[
+            str, Field(min_length=1, max_length=2000, description="What to change and what to preserve.")
+        ],
+        character_id: Annotated[
+            Id | None, Field(description="Optional character whose proportions guide the edit.")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Edit an existing motion with a prompt. Charged per saved edit, including saves with warnings.
+        Poll get_job for the new motion ID and review any warning before using the motion.
+        """
+        return await ops().edit(request_id, motion_id, prompt, character_id)
+
+    @tool(annotations=WRITE)
     async def generate_motion(
         request_id: Annotated[
             Id,
@@ -289,7 +306,7 @@ def create_server(
         model: Annotated[
             Ttm3Model,
             Field(
-                description="text-to-motion-3.0 (3.0, $0.10/s), text-to-motion-3.0-lite (3.0 Lite, $0.10/s), or text-to-motion-3.0-mini (3.0 Mini, $0.075/s)."
+                description="text-to-motion-3.0 (3.0), text-to-motion-3.0-lite (3.0 Lite), or text-to-motion-3.0-mini (3.0 Mini)."
             ),
         ] = "text-to-motion-3.0",
         fast: Annotated[
@@ -424,8 +441,11 @@ def create_server(
                 "video-to-motion-2.0",
                 "video-to-motion-2.1",
                 "video-to-motion-3.0",
+                "image-to-pose-1.0",
                 "locomotion-1.0",
+                "motion-edit-1.0",
                 "stitch-loop-2.0",
+                "mirror-motion",
                 "autorig",
                 "character-gen-1.0",
             ],
@@ -433,9 +453,7 @@ def create_server(
         ],
         quantity: Annotated[
             Annotated[float, Field(gt=0, le=3600, strict=True)],
-            Field(
-                description="Generated output seconds (up to 3600), or a positive whole count of rigs/characters for those capabilities."
-            ),
+            Field(description="Output seconds (up to 3600) or a whole count of edits, poses, rigs or characters."),
         ],
     ) -> dict[str, Any]:
         "Estimate USD cost from current model rates without submitting work. Some priced capabilities have no corresponding MCP tool. See workflow pricing guidance."
@@ -444,8 +462,8 @@ def create_server(
     @tool(annotations=READ)
     async def list_jobs(
         method: Annotated[
-            Literal["TextToMotion", "VideoToMotion", "Other"] | None,
-            Field(description="Optional generation category; omit for all supported categories."),
+            Literal["TextToMotion", "VideoToMotion", "MotionEdit", "ImageToPose", "Other"] | None,
+            Field(description="Filter by one method. ImageToPose jobs appear only when you specify ImageToPose."),
         ] = None,
     ) -> dict[str, Any]:
         """Discover supported jobs from the last 24 hours for your user or organization, newest first.
@@ -509,7 +527,7 @@ def create_server(
         ],
         name: Annotated[Name, Field(description="Name for the new motion or character, 1-200 characters.")],
     ) -> dict[str, Any]:
-        "Save a selected interval as a new motion with looping off. Uses native frames, rounded boundaries, and an inclusive end. Retains the source."
+        "Save a selected interval as a new motion with looping off, for example to cut to the anticipation, contact, or recovery portion of an attack. Uses native frames, rounded boundaries, and an inclusive end. Retains the source."
         return await ops().trim(request_id, motion_id, start_seconds, end_seconds, name)
 
     @tool(annotations=READ)
@@ -535,6 +553,28 @@ def create_server(
             TextContent(type="text", text=json.dumps(metadata)),
             ImageContent(type="image", data=base64.b64encode(data).decode(), mimeType="image/png"),
         ]
+
+    @tool(annotations=WRITE)
+    async def generate_pose_from_image(
+        request_id: Annotated[
+            Id,
+            Field(description="Durable request ID. Replay requires the same image bytes and arguments."),
+        ],
+        file_path: Annotated[
+            str, Field(description="Path to a selected PNG, JPEG or WebP under UTHANA_MCP_INPUT_DIR.")
+        ],
+        name: Annotated[Name, Field(description="Name for the saved pose motion.")],
+        character_id: Annotated[
+            Id, Field(description="Character used for pose playback and download. Defaults to Tar.")
+        ] = TAR,
+    ) -> dict[str, Any]:
+        """Turn a photo into a single frame of 3D body and hand motion for a character.
+        Submit one PNG, JPEG or WebP up to 20 MiB and 20 megapixels. Poll get_job for the motion ID.
+        Uthana charges for each saved pose. See https://uthana.com/pricing for current rates.
+        If interrupted or the image is unavailable, use get_request_status with the original request ID.
+        If pending or unknown, use list_jobs(method="ImageToPose") to find the original job. Do not resubmit.
+        """
+        return await ops().image_pose(request_id=request_id, file_path=file_path, name=name, character_id=character_id)
 
     @tool(annotations=WRITE)
     async def generate_motion_from_video(
@@ -777,6 +817,31 @@ def create_server(
             ),
             "create_looped_motion",
         )
+
+    @tool(annotations=WRITE)
+    async def mirror_motion(
+        request_id: Annotated[
+            Id,
+            Field(
+                description="Client-chosen durable idempotency key, 1-128 letters, digits, underscores, or hyphens. Reuse only for the same operation and arguments; follow workflow recovery before retrying."
+            ),
+        ],
+        motion_id: Annotated[Id, Field(description="Existing Uthana motion ID to mirror.")],
+        name: Annotated[
+            Name | None,
+            Field(
+                description="Name for the mirrored motion, 1-200 characters; omit to use the source name followed by (mirrored)."
+            ),
+        ] = None,
+        ctx: Context = None,
+    ) -> dict[str, Any]:
+        """Create a left-to-right mirrored (flipped) copy of a motion as a new motion. Left and right swap for the
+        whole body: a right-handed action becomes left-handed, and a step or turn to the left goes right. It cannot
+        reverse a swing and keep the weapon in the same hand. The source is kept, and length and FPS stay the same.
+        Charged per second of output; see estimate_model_cost with mirror-motion. Allow at least 420 seconds in
+        the host. Reports MCP progress when requested.
+        """
+        return await with_progress(ctx, ops().mirror(request_id, motion_id, name), "mirror_motion")
 
     @tool(annotations=WRITE)
     async def stitch(
@@ -1090,12 +1155,14 @@ def create_server(
         speed_multiplier: Annotated[
             Annotated[float, Field(gt=0, le=2, strict=True)],
             Field(
-                description="Export playback speed, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected."
+                description="Playback speed for the entire export, greater than 0 and at most 2: 0.5 half speed, 1 unchanged, 2 double. Output FPS stays selected."
             ),
         ] = 1.0,
         torso_only: Annotated[
             Annotated[bool, Field(strict=True)],
-            Field(description="Freeze pelvis/leg rotations to the skeleton T-pose; overrides in_place."),
+            Field(
+                description="Upper-body-only export: freeze pelvis/leg rotations to the skeleton T-pose; overrides in_place."
+            ),
         ] = False,
     ) -> dict[str, Any]:
         """Download an asset already retargeted to character_id. For Blender or an engine, keep include_mesh=true

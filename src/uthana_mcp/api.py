@@ -10,6 +10,7 @@ import math
 
 import httpx
 from uthana import Org, StitchInput, StitchResult, TtmJobModelType, Uthana
+from uthana.graphql import q
 from uthana.types import AssetOrder, AssetSource, CharacterPage, CharacterPreviewResult, MotionPage, UthanaError
 
 from .attribution import MCPTransport
@@ -22,12 +23,31 @@ class StitchAPIResult(StitchResult):
     character_id: str
 
 
+JOB_SUBMISSIONS = {
+    "create_motion_edit_job",
+    "create_image_to_pose",
+    "create_text_to_motion_job",
+    "create_video_to_motion",
+}
+
+
 SHARE_RECOVERY_MESSAGE = (
     "The share link was not confirmed. Open the motion in Uthana and use Share to check or create it. "
     "Repeating this same share request is free and creates no new motion."
 )
 
 MAX_ROBOT_EXPORT_BYTES = 64 * 1024 * 1024
+
+
+def submission_receipt(job: object) -> dict:
+    error = "Submission could not be confirmed. Inspect existing jobs before retrying."
+    try:
+        job_id = identifier(job.get("id") if isinstance(job, dict) else None)
+    except ValueError:
+        raise APIError(error) from None
+    if not isinstance(job.get("status"), str) or not job["status"].strip():
+        raise APIError(error, job_id=job_id)
+    return {"job_id": job_id, "provider_status": job["status"]}
 
 
 class UthanaAPI:
@@ -88,6 +108,11 @@ class UthanaAPI:
                     if rejection.outcome == "rejected" and rejection.category == "rate_limit":
                         rejection.http_status = status
                         raise rejection from None
+                if status in (401, 403) and mutation_field == "create_image_to_pose":
+                    # Only a complete, field-specific rejection makes a retry safe.
+                    rejection = graphql_error(error.response_data or {}, mutation_field)
+                    rejection.http_status = status
+                    raise rejection from None
                 if status in (401, 403):
                     category = "authentication" if status == 401 else "permission"
                     action = (
@@ -106,11 +131,45 @@ class UthanaAPI:
                     category="rate_limit" if status == 429 else "http_error",
                     http_status=status,
                 ) from None
-            # SDK 0.9 also uses uncertain for mutation byte limits; retain its explicit limit diagnostic.
+            # The SDK also uses uncertain for mutation byte limits.
             is_response_too_large = error.kind == "response_too_large" or (
                 error.kind == "uncertain"
                 and error.message.startswith("Mutation response exceeded the configured byte limit")
             )
+            job_id = None
+            response = error.response_data
+            if error.kind == "uncertain" and isinstance(response, dict):
+                if mutation_field in JOB_SUBMISSIONS:
+                    # The SDK extracts this ID from the submitted field. Never persist the raw envelope.
+                    try:
+                        job_id = identifier(response.get("job_id"))
+                    except ValueError:
+                        pass
+                if "errors" in response:
+                    diagnostic = graphql_error(response, mutation_field)
+                    cause = error.__cause__
+                    is_graphql = isinstance(cause, UthanaError) and cause.kind == "graphql"
+                    if diagnostic.outcome == "unknown":
+                        diagnostic.job_id = job_id
+                        diagnostic.http_status = None if is_graphql else error.status_code
+                        raise diagnostic from None
+                    # MCP recognizes additional video and upload rejections. Never infer
+                    # a safe retry from a gateway error or an incomplete response.
+                    is_video_rejection = mutation_field == "create_video_to_motion" and diagnostic.category in {
+                        "video_length",
+                        "video_trim",
+                        "rate_limit",
+                    }
+                    has_null_result = "data" in response and response["data"] in (None, {mutation_field: None})
+                    if (
+                        is_graphql
+                        and has_null_result
+                        and (is_video_rejection or diagnostic.category == "character_file")
+                    ):
+                        if all(
+                            isinstance(row.get("message"), str) and row["message"].strip() for row in response["errors"]
+                        ):
+                            raise diagnostic from None
             if is_response_too_large:
                 message = "Uthana response exceeded the configured size limit"
             elif error.kind == "uncertain":
@@ -119,6 +178,8 @@ class UthanaAPI:
                 message = "Uthana returned an invalid API response"
             raise APIError(
                 message,
+                job_id=job_id,
+                http_status=error.status_code if error.kind == "uncertain" else None,
                 category="response_too_large" if is_response_too_large else "provider_error",
                 outcome="not_applicable" if read_only else "unknown",
             ) from None
@@ -141,6 +202,16 @@ class UthanaAPI:
             raise APIError(
                 "Uthana returned an invalid API response", outcome="not_applicable" if read_only else "unknown"
             ) from None
+
+    async def edit(self, *, motion_id: str, prompt: str, character_id: str | None) -> dict:
+        job = await self._call(
+            self.client.motions.create_edit_job,
+            motion_id,
+            prompt,
+            character_id=character_id,
+            mutation_field="create_motion_edit_job",
+        )
+        return submission_receipt(job)
 
     async def generate(
         self,
@@ -303,6 +374,16 @@ class UthanaAPI:
         )
         return {"motion_id": identifier(motion["id"])}
 
+    async def mirror(self, motion_id, name):
+        motion = await self._call(
+            self.client.motions.mirror,
+            motion_id,
+            name,
+            timeout=httpx.Timeout(360, connect=15),
+            mutation_field="mirror_motion",
+        )
+        return {"motion_id": identifier(motion["id"])}
+
     async def upload_limit(self, category: str) -> int | None:
         # Read the public field directly so this works with the currently published SDK.
         policies: object = await self._call(
@@ -322,6 +403,24 @@ class UthanaAPI:
 
     async def video_upload_limit(self) -> int | None:
         return await self.upload_limit("video")
+
+    async def image_pose(self, *, filename: str, content: bytes, name: str, character_id: str, request_id: str) -> dict:
+        """Submit a snapshotted still through the SDK multipart transport."""
+        field = "create_image_to_pose"
+        job = await self._call(
+            self.client._graphql,
+            q.CREATE_IMAGE_TO_POSE,
+            {"file": None, "motion_name": name, "character_id": character_id, "request_id": request_id},
+            upload=(filename, content),
+            path=f"{field}.job",
+            submission_field=field,
+            mutation_field=field,
+        )
+        return {
+            **submission_receipt(job),
+            "character_id": character_id,
+            "model": "image-to-pose-1.0",
+        }
 
     async def video(self, filename, content, name, model, *, trim=None):
         try:
@@ -346,33 +445,16 @@ class UthanaAPI:
             )
         if len(content) > 200 * 1024 * 1024:
             raise APIError("Video upload exceeds 200 MiB. Choose a smaller video.", outcome="rejected")
-        field = "create_video_to_motion"
-        if trim is None:
-            job = await self._call(
-                self.client.vtm.create_from_bytes,
-                filename,
-                content,
-                motion_name=name,
-                model=model,
-                max_bytes=200 * 1024 * 1024,
-                mutation_field=field,
-            )
-        else:
-            # The SDK version in the lock supports multipart GraphQL uploads.
-            job = await self._call(
-                self.client._graphql,
-                """
-                mutation CreateTrimmedVideo($file: Upload!, $name: String!, $model: String, $trim: VideoTrimInput!) {
-                    create_video_to_motion(file: $file, motion_name: $name, model: $model, trim: $trim) {
-                        job { id status }
-                    }
-                }
-                """,
-                {"file": None, "name": name, "model": model, "trim": trim},
-                upload=(filename, content),
-                path=f"{field}.job",
-                mutation_field=field,
-            )
+        job = await self._call(
+            self.client.vtm.create_from_bytes,
+            filename,
+            content,
+            motion_name=name,
+            model=model,
+            trim=trim,
+            max_bytes=200 * 1024 * 1024,
+            mutation_field="create_video_to_motion",
+        )
         return {"job_id": identifier(job["id"]), "provider_status": job.get("status"), "model": model}
 
     async def upload_character(

@@ -49,32 +49,49 @@ def normalize_job(job: dict) -> dict:
     if not isinstance(status, str):
         raise ValueError("Job response is missing its status")
     result = object_value(job.get("result"))
+    next_action = None
+    if status == "FAILED" and isinstance(result, dict) and result.get("code") == "invalid_input":
+        message = result.get("exc")
+        if message in (
+            "No person detected. Choose an image with a visible person.",
+            "Expected one pose frame. Upload a single still image.",
+            "Could not reconstruct one pose. Choose a clearer image.",
+        ):
+            next_action = f"{message} Submit the replacement image with a new request ID."
     # Unwrap only known job envelopes; never mistake arbitrary nested character IDs for motions.
-    for _ in range(4):
-        if isinstance(result, dict) and "result" in result:
-            result = object_value(result["result"])
-        else:
+    warnings = []
+    for depth in range(5):
+        if not isinstance(result, dict):
             break
+        warning = result.get("warning")
+        if isinstance(warning, str) and warning.strip() and warning not in warnings:
+            warnings.append(warning)
+        if depth == 4 or "result" not in result:
+            break
+        result = object_value(result["result"])
     motion_id = None
     if isinstance(result, dict):
         motion_id = result.get("motion_id") or result.get("id")
     if motion_id is not None:
         motion_id = identifier(motion_id)
     terminal = status in {"FINISHED", "FAILED", "CANCELLED", "CANCELED"}
-    state = "complete" if status == "FINISHED" and motion_id else "pending"
+    state = "pending"
     if status in {"FAILED", "CANCELLED", "CANCELED"}:
         state = "failed"
     elif status == "FINISHED":
         state = "complete" if motion_id else "unresolved"
+        if not motion_id:
+            next_action = "Inspect the existing job; do not regenerate"
     return {
         "job_id": job_id,
         "provider_status": status,
         "state": state,
         "motion_id": motion_id,
+        **({"warning": "\n".join(warnings)} if state == "complete" and warnings else {}),
         "terminal": terminal,
         "poll_after_seconds": None if terminal else 15,
         "credits_used": None,
-        "next_action": "Inspect the existing job; do not regenerate" if state == "unresolved" else None,
+        "next_action": next_action,
     }
 
 

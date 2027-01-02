@@ -145,6 +145,8 @@ async def test_ambiguous_mutation_authentication_keeps_category_but_never_allows
             await ops.store.mutation("r", "generate", {}, invoke)
         record = ops.recover_request("r")
         assert record["state"] == "unknown" and record["error"]["category"] == "authentication"
+        if case == "partial_data":
+            assert record["error"]["job_id"] == "accepted1"
         assert not record["error"]["safe_to_resubmit"]
         assert "PRIVATE" not in json.dumps(record) and "rejected" not in record["error"]["message"]
         with pytest.raises(ValueError, match="unresolved"):

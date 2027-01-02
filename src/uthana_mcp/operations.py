@@ -14,7 +14,7 @@ from typing import NotRequired, TypedDict
 
 import httpx
 from PIL import Image
-from uthana import TtmJobModelType
+from uthana import MAX_POSE_IMAGE_BYTES, TtmJobModelType, validate_pose_image_async
 from uthana.types import AssetOrder, AssetSource
 
 from .assets import AssetLifecycle
@@ -87,6 +87,22 @@ class Operations:
         self.store = Store(Path(directory), api.scope)
         self.assets = AssetLifecycle(api)
         self.input_directory = Path(input_directory).expanduser().resolve() if input_directory else None
+
+    async def edit(
+        self,
+        request_id: str,
+        motion_id: str,
+        prompt: str,
+        character_id: str | None = None,
+    ) -> dict:
+        args = {
+            "motion_id": identifier(motion_id),
+            "prompt": text(prompt, 2000).strip(),
+            "character_id": identifier(character_id) if character_id is not None else None,
+        }
+        if "\x00" in prompt:
+            raise ValueError("Edit instructions cannot contain NUL")
+        return await self.store.mutation(request_id, "edit", args, lambda: self.api.edit(**args))
 
     async def generate(
         self,
@@ -302,12 +318,14 @@ class Operations:
             status["next_action"] = (
                 "Inspect list_characters using the original upload name. A name match is only a candidate; verify it in Uthana. Contact support with the request ID if unresolved."
             )
+        if status["state"] == "unknown" and (status.get("error") or {}).get("job_id"):
+            status["next_action"] = "Check error.job_id with get_job. Do not resubmit."
         if result and result.get("job_id"):
             status["job_status_note"] = "Submission status is historical; use get_job for the current job state."
         if status["state"] != "complete" or not isinstance(result, dict):
             return status
         status["result"] = {**result, "replayed": True}
-        if status["operation"] in {"trim", "save", "loop", "stitch"}:
+        if status["operation"] in {"trim", "save", "loop", "stitch", "mirror"}:
             status["result"] = self.recovered_saved(status["result"])
         if result.get("artifact_id"):
             try:
@@ -357,7 +375,7 @@ class Operations:
             errors.append("Result does not have its own bundle")
         if "expected_frame_count" in receipt:
             if saved["frame_count"] != receipt["expected_frame_count"] or saved["fps"] != original["fps"]:
-                errors.append("Saved trim timing disagrees with requested native frame interval")
+                errors.append("Saved motion timing disagrees with the expected native frames")
         return self.record_saved_verification(
             {
                 **result,
@@ -398,6 +416,22 @@ class Operations:
                 "file_path must name a readable regular file inside UTHANA_MCP_INPUT_DIR on the MCP server"
             ) from None
         return path.name, data, hashlib.sha256(data).hexdigest()
+
+    async def image_pose(self, *, request_id: str, file_path: str, name: str, character_id: str) -> dict:
+        """Fingerprint selected bytes and recover the original job on replay."""
+        name = text(name)
+        target = identifier(character_id)
+        filename, data, digest = self.read_input(file_path, {".png", ".jpg", ".jpeg", ".webp"}, MAX_POSE_IMAGE_BYTES)
+        await validate_pose_image_async(data)
+        args = {"content_sha256": digest, "name": name, "character_id": target}
+        return await self.store.mutation(
+            request_id,
+            "image_pose",
+            args,
+            lambda: self.api.image_pose(
+                filename=filename, content=data, name=name, character_id=target, request_id=request_id
+            ),
+        )
 
     async def video(self, request_id, file_path, name, model="video-to-motion-3.0", *, trim=None):
         text(name)
@@ -719,6 +753,35 @@ class Operations:
             }
 
         receipt = await self.store.mutation(request_id, "loop", args, invoke)
+        return await self.verify_saved(receipt)
+
+    async def mirror(self, request_id, motion_id, name=None):
+        identifier(motion_id)
+        if name is not None:
+            text(name)
+        completed = self.store.completed(request_id, "mirror")
+        source = completed["source"] if completed else await self.api.motion(motion_id)
+        args = {
+            "motion_id": motion_id,
+            "name": name,
+            "source_bundle_id": source["bundle_id"],
+            "source_bundle_sha256": source["bundle_sha256"],
+        }
+        if completed:
+            return self.recovered_saved(self.store.replay(request_id, "mirror", args))
+
+        async def invoke():
+            result = await self.api.mirror(motion_id, name)
+            return {
+                **result,
+                "source_motion_id": motion_id,
+                "source": source,
+                "mirrored": True,
+                "expected_frame_count": source["frame_count"],
+                "review_status": "unreviewed",
+            }
+
+        receipt = await self.store.mutation(request_id, "mirror", args, invoke)
         return await self.verify_saved(receipt)
 
     async def stitch(self, request_id: str, options: object) -> dict:
