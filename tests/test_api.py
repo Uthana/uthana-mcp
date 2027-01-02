@@ -813,11 +813,18 @@ async def test_malformed_pose_rejection_stays_unknown(envelope, kind, message):
 
 @pytest.mark.parametrize("status", [401, 403])
 @pytest.mark.parametrize(
-    "content",
-    [b"{}", b"", b"not JSON", b'{"data":{"create_image_to_pose":{"job":{"id":"J1"}}}}', b" " * 65536 + b"{}"],
-    ids=["empty-object", "empty-body", "invalid-json", "partial-job", "truncated"],
+    "content,expected_job_id",
+    [
+        (b"{}", None),
+        (b"", None),
+        (b"not JSON", None),
+        (b'{"data":{"create_image_to_pose":{"job":{"id":"J1"}}},"job_id":"wrong"}', "J1"),
+        (b'{"job_id":"wrong"}', None),
+        (b" " * 65536 + b"{}", None),
+    ],
+    ids=["empty-object", "empty-body", "invalid-json", "partial-job", "untrusted-id", "truncated"],
 )
-async def test_unconfirmed_pose_http_denial_stays_unknown(status, content):
+async def test_unconfirmed_pose_http_denial_stays_unknown(status, content, expected_job_id):
     api = UthanaAPI("fake", transport=httpx.MockTransport(lambda request: httpx.Response(status, content=content)))
     try:
         with pytest.raises(APIError) as failure:
@@ -825,6 +832,7 @@ async def test_unconfirmed_pose_http_denial_stays_unknown(status, content):
                 filename="pose.png", content=b"image", name="Wave", character_id="char1", request_id="pose1"
             )
         assert failure.value.outcome == "unknown"
+        assert failure.value.job_id == expected_job_id
         assert failure.value.http_status == status
         assert not failure.value.details()["safe_to_resubmit"]
     finally:

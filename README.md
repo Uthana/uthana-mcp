@@ -160,7 +160,7 @@ See [uthana.com/pricing](https://uthana.com/pricing) for current rates.
 
 ## Recover a missing edit or pose response
 
-Call `get_request_status` with the original `request_id`. You can recover a recorded job ID even if you no longer have the image. If the outcome is unknown, check `list_jobs(method="MotionEdit")` or `list_jobs(method="ImageToPose")`. A missing entry doesn’t prove the request failed. Check before submitting again to avoid a second charge.
+Call `get_request_status` with the original `request_id`. You can recover a recorded job ID even if you no longer have the image. If the outcome is unknown, check `list_jobs(method="MotionEdit")` or `list_jobs(method="ImageToPose")`. A missing entry doesn’t prove the request failed. If the outcome is still pending or unknown, do not resubmit, even with a new request ID. You could be charged twice.
 
 ## Join two motions
 
